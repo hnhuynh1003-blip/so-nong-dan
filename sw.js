@@ -12,7 +12,7 @@ const FILES={
     "js/early-release/working.js": "e08f5ec5c47f4621fbb81be20463c23bcfff8c5e6af7dc109efc2fbfea6a627b",
     "js/modules/rice/calculation/index.js": "86bd594d1aec8893637f195a8ccb2d9d37ca5d71d4933c61c6423ff55a417e3f",
     "js/modules/shared/exact-arithmetic/index.js": "0ae72562d05abffd1dddf326e015f88f9e1822ddbe0ce1de818e271cef3f7338",
-    "js/rice-first/app.js": "f12b8caeb710e28c9796b7aa52ae79777ae08f3e23e41f571c5e98ba31764643",
+    "js/rice-first/app.js": "7789b4f36e9e2e4b2c0d9d82b590b956142e286828dc8f02f385949fcdd31587",
     "js/rice-first/calculation.js": "3be6cafb39752f6c1531387e516c1a63e38c60cc3502d68f74d4d36431e8efa3",
     "js/rice-first/store.js": "605055993a23eb10cc80734d6d67354c42c9a5682876928345813c2f660effcf",
     "js/rice-first/voice.js": "b48e5ade24228b61c9f9f855f70985ea7a2c052cbbf65b1e8aa4311e7d71f3c6"
