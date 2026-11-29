@@ -117,6 +117,10 @@ async function cannotReplay(page, head) {
         await page.reload();
         await page.locator('.farmer-summary').waitFor();
         assert.deepEqual(await totals(page),['44,5 *','2','315.000 *']);
+        await page.evaluate(()=>{
+            Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'});
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
         const other=await ctx.newPage();
         await other.goto(url);
         await other.locator('.farmer-summary').waitFor();
@@ -126,7 +130,12 @@ async function cannotReplay(page, head) {
         await confirm(other,/2 phiếu cân · 2 bao/);
         await other.locator('.empty-list').waitFor();
         await page.bringToFront();
+        await page.evaluate(()=>{
+            delete document.visibilityState;
+            window.dispatchEvent(new Event('focus'));
+        });
         await page.locator('.empty-list').waitFor();
+        await other.close();
         assert.equal(await page.locator('.group-card').count(),0);
         await farmer(page,'Kho thực hành còn lại');
         await sheet(page,'Phiếu thực hành','7000','none','411');
@@ -140,6 +149,13 @@ async function cannotReplay(page, head) {
         const download=page.waitForEvent('download');
         await act(page,'destructive-backup');
         const backup=await (await download).path();
+        await act(page,'close');
+        await act(page,'modal','settings');
+        await page.locator('#backup-input').setInputFiles(backup);
+        await act(page,'restore');
+        assert.ok((await db(page)).archives.some(h=>h.mode==='ledger'));
+        await dataMenu(page);
+        await act(page,'request-reset','ledger');
         const stale=(await db(page)).heads.find(h=>h.mode==='ledger');
         await page.screenshot({path:path.join(dir,'reset-real-390.png')});
         await confirm(page,/1 phiếu cân · 1 bao/);

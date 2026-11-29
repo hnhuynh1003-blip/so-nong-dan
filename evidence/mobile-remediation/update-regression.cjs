@@ -35,7 +35,12 @@ const server=http.createServer((req,res)=>{try{
  await b.waitForFunction(async()=>!!(await navigator.serviceWorker.ready).waiting);await b.waitForTimeout(3000);
  assert.ok(await b.evaluate(async()=>!!(await navigator.serviceWorker.ready).waiting));
  await b.evaluate(()=>{const r=[{transcript:'441 442'}];r.isFinal=true;window.recognition.onresult({results:[r]})});
- await b.locator('[data-act=voice-confirm]').waitFor();await b.waitForTimeout(2700);assert.ok(await b.evaluate(async()=>!!(await navigator.serviceWorker.ready).waiting));await tap(b,'close');await number(b,'44');await b.waitForTimeout(2700);assert.equal(await b.locator('#live-entry').innerText(),'44·');console.log('PASS update deferred for voice and confirmation and pending digits');
+ await b.locator('[data-act=voice-confirm]').waitFor();await b.waitForTimeout(2700);assert.ok(await b.evaluate(async()=>!!(await navigator.serviceWorker.ready).waiting));await b.evaluate(() => {
+     document.querySelector('[data-act=close]').click();
+     document.querySelector('[data-act=key][data-value="4"]').click();
+ });
+ await number(b,'4');await b.waitForTimeout(2700);assert.equal(await b.locator('#live-entry').innerText(),'44·');console.log('PASS update deferred for voice and confirmation and pending digits');
+ assert.ok(await b.evaluate(version=>document.querySelector('script[type=module]').src.includes('/'+version+'/'),version));
  await b.evaluate(async()=>{const {LocalStore}=await import(new URL('store.js',document.querySelector('script[type=module]').src));const fn=LocalStore.prototype.commit;LocalStore.prototype.commit=async function(...args){await new Promise(r=>window.releaseSave=r);return fn.apply(this,args)}});
  await btn(b,'key','4').tap();console.log('after third',await b.evaluate(()=>[document.querySelector('#live-entry')?.textContent,document.querySelector('#bag-count')?.textContent,document.querySelector('.er-error')?.textContent,document.querySelector('[data-act=key]')?.disabled,document.querySelector('script[type=module]').src]));await b.waitForFunction(()=>!!window.releaseSave);await b.waitForTimeout(3100);assert.ok(await b.evaluate(async()=>!!(await navigator.serviceWorker.ready).waiting));await b.evaluate(()=>releaseSave());
  // The old tab's volatile display may be stale after handoff; focusing it must reconcile the draft.
