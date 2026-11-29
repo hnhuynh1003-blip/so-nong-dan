@@ -39,3 +39,54 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 .ledger-shell.er-weigh:has(.entry-dock:not([hidden])) .er-main{margin-right:46%;padding-bottom:16px}
 .er-grid button{scroll-margin-bottom:6px}
 }
+/* Field Ledger: a continuous ruled weighing surface and a separate thumb keypad. */
+:root{--paper:#fafbf6;--rule:#cbd5c9;--deep:#174932;--ink:#182d21}
+.ledger-shell{background:var(--paper)}
+.ledger-shell .er-header{position:sticky;top:0;z-index:2;background:var(--paper);margin:0;padding:0;min-height:52px;border-bottom:1px solid var(--rule)}
+.ledger-shell .er-header h1{font-size:20px;line-height:1.25;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.icon-button{width:44px;height:44px;padding:0;display:inline-grid;place-items:center;background:transparent;border:0}
+.ledger-shell.er-weigh{max-width:960px;height:100vh;height:100dvh;min-height:0;overflow:hidden}
+.ledger-shell.er-weigh .er-main{height:100%;display:flex;flex-direction:column;margin:0;padding:env(safe-area-inset-top) max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left))}
+.er-weigh .er-header,.scale-stats,.entry-dock{flex:none}
+.scale-stats{display:flex;align-items:center;gap:24px;padding:10px 0 12px;border-bottom:1px solid var(--rule)}
+.scale-stats small,.summary-card small,.summary-fields span{font-size:13px;color:#485e4e}
+.scale-stats strong{display:block;font-size:clamp(24px,7vw,34px);line-height:1.2;color:var(--deep);letter-spacing:-.03em}
+.scale-stats em{font-size:16px;font-style:normal;font-weight:500}.review-link{margin-left:auto;border:0;background:transparent;color:var(--deep);font-weight:650}
+.board-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;scrollbar-width:thin}
+.weigh-board{height:330px;display:grid;grid-template-rows:44px 240px 46px}
+.weigh-board header,.page-total{display:flex;align-items:center;justify-content:space-between}
+.weigh-board header h2{font-size:18px;margin:0}.weigh-board header strong{font-size:21px;color:var(--deep)}
+.weigh-board .er-grid{grid-template-rows:repeat(5,1fr);gap:3px;margin:0}
+.weigh-board .er-grid button{min-height:0;height:100%;padding:2px 3px;justify-content:center;border:1px solid #263c231b;border-radius:4px;scroll-margin:0}
+.weigh-board .er-grid button small{font-size:10px}.weigh-board .er-grid button strong{font-size:clamp(17px,5vw,22px);line-height:1.12}
+.weigh-board .er-grid button.pending{background:#fff7d8;color:#4c390c;outline:2px dashed #85621b}.weigh-board .er-grid button.pending small{color:#51431d}
+.weigh-board .er-columns{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;margin:3px 0 0}
+.weigh-board .er-columns>div{display:grid;align-content:center;padding:1px}.weigh-board .er-columns small{font-size:11px}.weigh-board .er-columns strong{font-size:15px}
+.page-total{height:36px;padding:0 8px;background:var(--deep);color:white;font-weight:600}
+.er-weigh .entry-dock{position:static;width:auto;overflow:visible;z-index:1;border:0;border-top:1px solid var(--rule);box-shadow:none;background:var(--paper);padding:0 0 max(8px,env(safe-area-inset-bottom))}
+.entry-tools{display:flex;align-items:center;height:44px;gap:3px}.entry-tools #cursor{margin-right:auto;font-size:14px;color:var(--deep)}
+.context-delete{border:0;background:transparent;color:#8d3026;font-size:14px}
+.entry-dock .er-keypad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.entry-dock .er-keypad button{grid-column:auto;width:auto;height:clamp(44px,6.3vh,58px);min-height:44px;border-radius:6px;background:white;border:1px solid var(--rule);color:var(--ink)}
+.entry-dock .er-keypad button.digit{font-size:26px;font-weight:630}.entry-dock .er-keypad .icon-button{background:#eaf0e8}
+.list-heading{display:flex;align-items:center;justify-content:space-between;margin:20px 0 16px}.list-heading h2{font-size:25px;margin:0;letter-spacing:-.025em}
+.sheet-group{border:1px solid var(--rule);border-radius:7px;overflow:hidden;padding:0;margin:0 0 16px}
+.summary-card{width:100%;display:block;text-align:left;border:0;border-radius:0;background:white;padding:12px 14px}
+.summary-card+.summary-card{border-top:1px solid var(--rule)}.group-card{background:#e5eee3}
+.summary-title{display:flex;align-items:center;gap:8px}.summary-title strong{font-size:18px;flex:1}.summary-title svg{flex:none;color:var(--deep)}.summary-title svg:last-child{width:16px}
+.summary-card>small{margin:3px 0 10px 28px}.summary-fields{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}.summary-fields b{display:block;font-size:16px;color:var(--ink);overflow-wrap:anywhere}.summary-fields>span:last-child b{color:var(--deep)}
+.empty-list{padding:24px 0;color:var(--muted)}
+.er-dialog-body form{display:grid;gap:12px}.er-dialog-body input,.er-dialog-body select{width:100%;font-size:16px}
+.review-amount{padding:16px;background:#e5eee3}.review-amount strong{display:block;color:var(--deep);font-size:32px}
+@media(min-width:800px) and (min-height:451px){.sheet-group .summary-fields{grid-template-columns:repeat(4,1fr)}.er-weigh .entry-dock{align-self:center;width:min(100%,560px)}}
+@media(max-height:450px) and (orientation:landscape){.ledger-shell.er-weigh .er-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,40%);grid-template-rows:auto auto 1fr;column-gap:12px}.er-weigh .er-header,.scale-stats,.board-scroll{grid-column:1}.er-weigh .entry-dock{grid-column:2;grid-row:1/4;align-self:end}.er-weigh .er-main:has(.board-scroll:last-child){grid-template-columns:1fr}}
+@media(min-width:1001px) and (min-height:451px){
+.ledger-shell.er-weigh .er-main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(270px,1fr);grid-template-rows:auto auto minmax(0,1fr);gap:0 24px}
+.er-weigh .er-header,.er-weigh .scale-stats{grid-column:1/-1}
+.er-weigh .board-scroll{grid-column:1;grid-row:3}
+.er-weigh .entry-dock{grid-column:2;grid-row:3;align-self:end;width:100%}
+.er-weigh .er-main:has(.board-scroll:last-child){grid-template-columns:minmax(0,1fr)}
+.er-weigh .er-main:has(.er-error),.er-weigh .er-main:has([data-act=takeover]){display:flex}
+}
+.er-dialog-head button{min-width:44px}.er-dialog-body .er-rows>div:last-child dd{font-size:20px}
+.er-keypad button{-webkit-tap-highlight-color:transparent}.er-keypad button:active{background:#dceadc}

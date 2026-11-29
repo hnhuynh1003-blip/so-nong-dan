@@ -1,4 +1,4 @@
-const CACHE="snd-rice-first-mobile-polish-v2";
+const CACHE="snd-rice-first-mobile-ledger-v3";
 const ASSETS=["./", "./index.html", "./style.css", "./manifest.webmanifest", "./icon.svg", "./icon-192.png", "./icon-512.png", "./js/early-release/ports.js", "./js/early-release/preview.js", "./js/early-release/working.js", "./js/modules/rice/calculation/index.js", "./js/modules/shared/exact-arithmetic/index.js", "./js/rice-first/app.js", "./js/rice-first/store.js", "./js/rice-first/voice.js"];
 // All executable assets cached before installation succeeds. No forced activation or deletion of older caches.
 self.addEventListener('install',event=>event.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(ASSETS.map(x=>new Request(x,{cache:'reload'})));})()));

@@ -256,6 +256,36 @@ export class LocalStore {
             fail('OUTCOME_UNKNOWN_REOPEN');
         return h;
     }
+    async creationDates(head) {
+        const dates = new Map();
+        const tx = this.db.transaction('journal');
+        const index = tx.objectStore('journal').index('generation');
+        const cursor = index.openCursor([head.mode, head.generation]);
+        const recordSheet = (snapshot, at) => {
+            if (snapshot?.content?.sheetId && !dates.has(snapshot.content.sheetId))
+                dates.set(snapshot.content.sheetId, at);
+        };
+        cursor.onsuccess = () => {
+            const row = cursor.result;
+            if (!row) return;
+            const event = row.value;
+            if (event.version <= head.version && Number.isFinite(Date.parse(event.at))) {
+                for (const patch of event.patch) {
+                    const value = patch.value;
+                    if (patch.op !== 'set' || !value || typeof value !== 'object') continue;
+                    if (value.groupId && Array.isArray(value.sheets)) {
+                        if (!dates.has(value.groupId)) dates.set(value.groupId, event.at);
+                        for (const sheet of value.sheets) recordSheet(sheet, event.at);
+                    } else recordSheet(value, event.at);
+                }
+            }
+            row.continue();
+        };
+        return new Promise((resolve, reject) => {
+            tx.oncomplete = () => resolve(dates);
+            tx.onabort = () => reject(tx.error);
+        });
+    }
     async journal(head) { const t = this.db.transaction('journal'); const a = await req(t.objectStore('journal').index('generation').getAll([head.mode, head.generation])); return a.sort((x, y) => x.version - y.version).filter(x => x.version <= head.version); }
     async historical(head, version) { let s = empty(); for (const j of await this.journal(head)) {
         if (j.version > version)

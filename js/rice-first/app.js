@@ -27,8 +27,13 @@ catch (e) {
 const btn = (act, label, cls = '', disabled = false, value = '', aria = '') => `<button type="button" data-act="${esc(act)}"${value ? ` data-value="${esc(value)}"` : ''}${cls ? ` class="${esc(cls)}"` : ''}${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
 const dis = () => busy || !writable;
 const kg = (q) => mass(q).replace(/ kg$/, '');
-function sheetRows(p, detail = false, err = calcError) { const rows = [['Số bao', p?.count ?? '—'], ['Tổng gộp', mass(p?.grossGram ?? null)], ['Trừ bì', mass(p?.tareGram ?? null)], ['Sau trừ bì', mass(p?.physicalNetGram ?? null)], ['KL tính tiền', mass(p?.settlementGram ?? null)], ['Đơn giá', p?.priceVndPerKg ? integerText(p.priceVndPerKg) + ' đ/kg' : '—'], ['Thành tiền', money(p?.amountVnd ?? null)]]; if (detail)
-    rows.push(['Sai số làm tròn', mass(p?.residualGram ?? null)]); return `<dl class="er-rows">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl><p class="${err ? 'er-error' : 'er-warning'}">${esc(err || (!p ? 'Chưa tính được' : p.completeness === 'EMPTY' ? 'Chưa có bao' : p.completeness === 'MISSING_TARE' ? 'Chưa có tỷ lệ bì' : p.completeness === 'MISSING_PRICE' ? 'Chưa có đơn giá' : ''))}</p>`; }
+function sheetRows(p, detail=false, err=calcError, amount=true) {
+    const rows=[['Số bao',p?.count??'—'],['Tổng gộp',mass(p?.grossGram??null)],['Trừ bì',mass(p?.tareGram??null)],['Sau trừ bì',mass(p?.physicalNetGram??null)],['KL tính tiền',mass(p?.settlementGram??null)],['Đơn giá',p?.priceVndPerKg?integerText(p.priceVndPerKg)+' đ/kg':'—']];
+    if(amount) rows.push(['Thành tiền',money(p?.amountVnd??null)]);
+    if(detail) rows.push(['Sai số làm tròn',mass(p?.residualGram??null)]);
+    const note=err || (!p?'Chưa tính được':({EMPTY:'Chưa có bao',MISSING_TARE:'Chưa có tỷ lệ bì',MISSING_PRICE:'Chưa có đơn giá'}[p.completeness]??''));
+    return '<dl class="er-rows">'+rows.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')+'</dl>'+(note?`<p class="${err?'er-error':'er-warning'}">${esc(note)}</p>`:'');
+}
 function groupRows() { const p = groupResult; if (!p)
     return `<p class="er-error">${esc(groupError || 'Chưa tính được nhóm')}</p>`; const a = p.coverage.amountVnd; return `<dl class="er-rows"><div><dt>Số phiếu</dt><dd>${p.sheets.length}</dd></div><div><dt>Số bao</dt><dd>${p.count}</dd></div><div><dt>Tổng gộp</dt><dd>${esc(mass(p.grossGram))}</dd></div><div><dt>Thành tiền · nhóm${a.completeness === 'PARTIAL' ? `<small>Đã tính ${a.knownSheetCount} phiếu: ${esc(money(a.knownSubtotal))} · Thiếu ${a.missingSheetCount}</small>` : ''}</dt><dd>${esc(money(a.completeValue))}</dd></div>${['tareGram', 'physicalNetGram', 'settlementGram'].map((k, i) => { const a = p.coverage[k]; return `<div><dt>${['Trừ bì', 'Sau trừ bì', 'KL tính tiền'][i]}${a.completeness === 'PARTIAL' ? `<small>Đã tính ${a.knownSheetCount} phiếu: ${esc(mass(a.knownSubtotal))} · Thiếu ${a.missingSheetCount}</small>` : ''}</dt><dd>${esc(mass(a.completeValue))}</dd></div>`; }).join('')}</dl>`; }
 let listOpen = true, keyboardOpen = true, focusCell = false;
@@ -40,7 +45,7 @@ function remember(key, value) {
 }
 soundOn = preference('sound', true);
 function termsForm(t = {}) {
-    const choice = formDraft.choice ?? (t.noTare ? 'none' : t.hasTare ? 'custom' : '');
+    const choice = formDraft.choice ?? (t.noTare ? 'none' : t.hasTare ? (t.tareKgText==='1' && ['10','20'].includes(t.agreedBagCountText)?t.agreedBagCountText:'custom') : '');
     const prices = preference('prices', ['7000','7350','7500']);
     const recent = preference('recent-price', '');
     return field('priceText','Đơn giá (đ/kg)',formDraft.priceText ?? t.priceText ?? '',12,'numeric') +
@@ -55,12 +60,92 @@ function readTerms(d) {
         agreedBagCountText:preset?d.choice:d.choice==='custom'?d.agreedBagCountText:'',
         tareKgText:preset?'1':d.choice==='custom'?d.tareKgText:'', priceText:d.priceText.trim()};
 }
-function renderList() {
-    return '<div class="er-section-head"><h2>Phiếu cân lúa</h2>'+btn('modal','＋ Tạo phiếu','er-primary',dis(),'sheet-new')+'</div>'+
-        (ledger.groups.map(g=>`<section class="sheet-group"><h3>${esc(g.label)} <small>${esc(g.year)}</small></h3>${g.sheets.map(sh=>`<button type="button" data-act="open-sheet" data-value="${esc(sh.sheetId)}" class="er-list-item" ${dis()?'disabled':''}>${esc(sh.label)}<small>${sh.content().slots.filter(slot=>slot.bag).length} bao</small></button>`).join('') || '<p>Chưa có phiếu</p>'}</section>`).join('') || '<p>Chưa có phiếu cân.</p>');
+const folded = new Set();
+let createdOn = new Map();
+const shortDate = new Intl.DateTimeFormat('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric'});
+function loadDates() {
+    const generation=head.generation;
+    createdOn=new Map();
+    void store.creationDates(head).then(dates=>{
+        if(head.generation!==generation)return;
+        for(const [id,date] of dates) createdOn.set(id,date);
+        if(listOpen && !modal && !busy) render();
+    }).catch(()=>{});
 }
-function weigh() { if (!sheet || !selected)
-    return ''; const s = sheet, l = layout(s.position), p = preview; return `<section><div class="er-context"><div><strong>${esc(selected.label)}</strong><small>${esc(selected.year)}</small></div><select aria-label="Chọn phiếu" id="sheet-select" ${dis() ? 'disabled' : ''}>${selected.sheets.map(sh => `<option value="${esc(sh.sheetId)}" ${sh.sheetId === s.sheetId ? 'selected' : ''}>${esc(sh.label)}</option>`).join('')}</select></div><div class="er-totals"><div><small>Số bao · phiếu</small><strong id="bag-count">${p?.count ?? '—'}</strong></div><div><small>Tổng gộp (kg)</small><strong>${p ? esc(kg(p.grossGram)) : '—'}</strong></div><div><small>Gộp · bảng (kg)</small><strong>${p ? esc(kg(p.boards.find(b => b.index === String(l.board))?.grossGram ?? { numerator: '0', denominator: '1' })) : '—'}</strong></div></div><div class="er-workspace"><div><div class="er-pages">${btn('page', '‹', '', dis() || l.page === 1, String((l.page - 2) * 3 + 1), 'Trang trước')}${btn('modal', `Trang ${l.page}/${Math.ceil(s.boards / 3)}`, '', dis(), 'jump')}${btn('page', '›', '', dis() || l.page >= Math.ceil(s.boards / 3), String(l.page * 3 + 1), 'Trang sau')}<span>3 bảng/trang</span>${btn('board-add', '＋ Bảng', '', dis())}</div><div class="er-tabs">${[0, 1, 2].map(i => { const b = (l.page - 1) * 3 + i + 1; return `<button data-act="page" data-value="${b}" ${dis() || b > s.boards ? 'disabled' : ''} ${l.board === b ? 'aria-current="true"' : ''}><strong>Bảng ${b}</strong><small>${b > s.boards ? 'Chưa tạo' : `${p?.boards.find(x => x.index === String(b))?.count ?? (p ? '0' : '—')}/25 bao`}</small></button>`; }).join('')}</div><div class="er-grid" aria-label="Bảng cân theo cột">${boardPositions(l.board).map(pos => { const bag = s.bag(pos), trace = p?.slots.find(t => t.position === String(pos)); const v = trace?.bag ? kg(trace.bag.grossGram) : bag ? rawWeightDisplay(bag.raw).replace(' kg', '') : '—'; return `<button type="button" data-act="slot" data-value="${pos}" data-slot="${pos}" aria-label="Bao ${pos}, ${bag ? esc(rawWeightDisplay(bag.raw)) : 'chưa nhập'}" aria-pressed="${s.position === pos}" ${dis() ? 'disabled' : ''}><small>${pos}</small><strong>${esc(v)}</strong></button>`; }).join('')}</div><div class="er-columns">${[0, 1, 2, 3, 4].map(i => { const b = p?.columns.find(x => x.index === String((l.board - 1) * 5 + i + 1)); return `<div><small>Cột ${i + 1}</small><strong>${b ? esc(kg(b.grossGram)) : '—'}</strong></div>`; }).join('')}</div></div><div><div class="entry-dock" ${keyboardOpen?"":"hidden"}><div class="er-buffer"><div><small id="cursor">Bao ${s.position}${s.bag(s.position) ? ` · Sửa ${esc(rawWeightDisplay(s.bag(s.position).raw))}` : ''}</small><strong aria-label="Số đang nhập">${esc(buffer.padEnd(3, '–'))}</strong></div><div><strong class="er-buffer-mass">${esc(rawWeightDisplay(buffer))}</strong><small>Theo cột · ${s.auto ? 'Tự ghi' : 'Ghi tay'}</small></div>${btn('hide-keys','Ẩn bàn phím')}${btn('undo', '↶', '', dis() || (!s.canUndo && !state().lastCreation), '', 'Hoàn tác')}</div>${buffer === '000' ? '<p class="er-error">Khối lượng phải lớn hơn 0.</p>' : ''}<div class="er-keypad">${['1', '2', '3', '⌫', '4', '5', '6', 'Xóa số', '7', '8', '9', 'Ô kế', '0'].map(k => btn('key', k, /^[0-9]$/.test(k) ? 'digit' : 'control', dis(), k, k === '⌫' ? 'Xóa một số' : '')).join('')}${btn('record', s.bag(s.position) ? 'Ghi sửa' : 'Ghi bao', 'er-primary er-record', dis() || !validRaw(buffer))}${btn('delete', 'Xóa ô', '', dis() || !s.bag(s.position) || !!buffer)}</div></div><small id="save-status" class="${busy ? 'er-warning' : 'er-muted'}" role="status">${busy ? 'Đang ghi trên thiết bị…' : !writable ? 'Chỉ đọc · kiểm tra phiên nhập' : buffer ? 'Số đang nhập chưa lưu' : notice || 'Đã đọc dữ liệu trên thiết bị'}</small><div class="er-actions">${btn('modal', 'Giá và trừ bì', '', dis(), 'terms')}${btn('modal', 'Xem phiếu ›', '', busy, 'review')}</div>${voiceOK ? `<div class="er-actions">${btn('voice', '🎙 Nhập giọng nói', '', dis() || !!buffer)}</div>` : ''}<section class="er-review"><h2>Tạm tính · ${esc(s.label)}</h2>${sheetRows(p)}</section></div></div></section>`; }
+const dateFor=id=>createdOn.has(id)?shortDate.format(new Date(createdOn.get(id))):'';
+
+const glyphs = {
+    back:'M14 5l-7 7 7 7', forward:'m9 6 6 6-6 6', down:'m6 9 6 6 6-6',
+    hide:'M3 5h18v11H3z M7 9h1m3 0h1m3 0h1 M8 19l4 3 4-3',
+    undo:'M8 5 3 10l5 5 M4 10h10a6 6 0 0 1 0 12',
+    erase:'m9 5-7 7 7 7h12V5z M11 9l6 6m0-6-6 6',
+    mic:'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5 10v1a7 7 0 0 0 14 0v-1 M12 18v4m-4 0h8',
+    settings:'M3 6h8m4 0h6M3 12h2m4 0h12M3 18h12m4 0h2 M11 3v6M7 9v6m10 0v6',
+    folder:'M3 6h7l2 3h9v11H3z', sheet:'M5 3h14v18H5z M8 8h8M8 12h8m-8 4h5'
+};
+const svg = name => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${glyphs[name]}"/></svg>`;
+function iconButton(act, name, label, disabled=false, value='') {
+    return `<button type="button" class="icon-button" data-act="${act}" data-value="${esc(value)}" aria-label="${esc(label)}" ${disabled?'disabled':''}>${svg(name)}</button>`;
+}
+function summaryCard(act,id,title,subtitle,count,net,settlement,price,amount,expanded) {
+    return `<button type="button" class="summary-card ${act==='fold'?'group-card':'sheet-card'}" data-act="${act}" data-value="${esc(id)}" ${expanded===undefined?'':`aria-expanded="${expanded}"`}><span class="summary-title">${svg(act==='fold'?'folder':'sheet')}<strong>${esc(title)}</strong>${svg(expanded?'down':'forward')}</span><small>${esc(subtitle)}${subtitle?' · ':''}${esc(count)} bao</small><span class="summary-fields"><span>Sau bì<b>${esc(mass(net))}</b></span><span>KL tính tiền<b>${esc(mass(settlement))}</b></span><span>Đơn giá<b>${esc(price)}</b></span><span>Thành tiền<b>${esc(money(amount))}</b></span></span></button>`;
+}
+function renderList() {
+    return '<div class="list-heading"><h2>Phiếu cân lúa</h2>'+btn('modal','＋ Tạo phiếu','er-primary',dis(),'sheet-new')+'</div>'+
+        (ledger.groups.map(g=>{
+            let result;
+            try { result=groupPreview(groupSnapshot(g)); } catch {}
+            const rates=[...new Set(g.sheets.map(sh=>sh.terms.priceText))];
+            const priceLabel=value=>value?integerText(value)+' đ/kg':'—';
+            const group=summaryCard('fold',g.groupId,g.label,dateFor(g.groupId)||g.year,result?.count??'—',result?.coverage.physicalNetGram.completeValue??null,result?.coverage.settlementGram.completeValue??null,rates.length>1?'Nhiều mức':priceLabel(rates[0]),result?.coverage.amountVnd.completeValue??null,!folded.has(g.groupId));
+            return '<section class="sheet-group">'+group+(folded.has(g.groupId)?'':g.sheets.map((sh,i)=>{
+                const p=result?.sheets[i];
+                return summaryCard('open-sheet',sh.sheetId,sh.label,dateFor(sh.sheetId),p?.count??sh.content().slots.filter(x=>x.bag).length,p?.physicalNetGram??null,p?.settlementGram??null,priceLabel(sh.terms.priceText),p?.amountVnd??null);
+            }).join(''))+'</section>';
+        }).join('') || '<p class="empty-list">Chưa có phiếu cân.</p>');
+}
+let boardScroll=0, firstBoard=0, lastBoard=0;
+const boardHeight=330, pageHeight=36;
+const boardOffset=n=>(n-1)*boardHeight+Math.floor((n-1)/3)*pageHeight;
+function renderBoards(scroller, reveal=false) {
+    const active=layout(sheet.position);
+    if(reveal){
+        const top=boardOffset(active.board)+44+(active.row-1)*48;
+        if(top<boardScroll || top+48>boardScroll+scroller.clientHeight)
+            boardScroll=Math.max(0,top-Math.max(0,(scroller.clientHeight-48)/2));
+    }
+    const near=Math.floor(boardScroll/(boardHeight*3+pageHeight))*3+1;
+    const start=Math.max(1,near-2), end=Math.min(sheet.boards,near+Math.ceil(scroller.clientHeight/boardHeight)+4);
+    if(start!==firstBoard || end!==lastBoard || !scroller.firstChild){
+        firstBoard=start;lastBoard=end;
+        const blocks=[];
+        for(let n=start;n<=end;n++){
+            const board=preview?.boards.find(x=>x.index===String(n));
+            blocks.push(`<section class="weigh-board"><header><h2>Bảng ${n}</h2><strong>${board?esc(mass(board.grossGram)):preview?'0 kg':'—'}</strong></header><div class="er-grid">${boardPositions(n).map(pos=>{
+                const raw=sheet.bag(pos)?.raw, on=pos===sheet.position;
+                return `<button data-act="slot" data-slot="${pos}" data-value="${pos}" aria-label="Bao ${pos}, ${raw?esc(rawWeightDisplay(raw)):'trống'}" aria-pressed="${on}" ${dis()?'disabled':''}><small>${pos}</small><strong>${raw?esc(rawWeightDisplay(raw).replace(' kg','')):'—'}</strong></button>`;
+            }).join('')}</div><div class="er-columns">${[1,2,3,4,5].map(i=>{const col=preview?.columns.find(x=>x.index===String((n-1)*5+i));return `<div><small>Cột ${i}</small><strong>${col?esc(kg(col.grossGram)):preview?'0':'—'}</strong></div>`}).join('')}</div></section>`);
+            if(n%3===0){const page=preview?.pages.find(p=>p.index===String(n/3));blocks.push(`<div class="page-total">Tổng trang ${n/3}<b>${page?esc(mass(page.grossGram)):preview?'0 kg':'—'}</b></div>`)}
+        }
+        scroller.innerHTML=`<div style="height:${boardOffset(start)}px"></div>${blocks.join('')}<div style="height:${boardOffset(sheet.boards+1)-boardOffset(end+1)}px"></div>`;
+    }
+    if(reveal || scroller.scrollTop!==boardScroll) scroller.scrollTop=boardScroll;
+    mirrorBuffer();
+}
+function mirrorBuffer(){
+    const cell=root.querySelector('[data-slot][aria-pressed=true]');
+    if(!cell)return;
+    cell.classList.toggle('pending',!!buffer);
+    cell.querySelector('strong').textContent=buffer?buffer.padEnd(3,'·'):sheet.bag(sheet.position)?rawWeightDisplay(sheet.bag(sheet.position).raw).replace(' kg',''):'—';
+    cell.setAttribute('aria-label','Bao '+sheet.position+', '+(buffer?'chưa lưu '+buffer:sheet.bag(sheet.position)?rawWeightDisplay(sheet.bag(sheet.position).raw):'trống'));
+    const undo=root.querySelector('.entry-tools [data-act=undo]'); if(undo)undo.disabled=dis()||!!buffer||!sheet.canUndo;
+    const status=root.querySelector('#cursor');
+    if(status)status.textContent='Bao '+sheet.position+(busy?' · Đang lưu':buffer==='000'?' · Phải lớn hơn 0':buffer?' · Chưa lưu':'');
+}
+function weigh() {
+    const p=preview;
+    return `<section class="scale-stats"><div><small>Tổng gộp</small><strong>${p?esc(kg(p.grossGram)):'—'} <em>kg</em></strong></div><div><small>Số bao</small><strong id="bag-count">${p?.count??'—'}</strong></div>${btn('modal','Chi tiết','review-link',busy,'review')}</section><div class="board-scroll" aria-label="Các bảng cân" tabindex="0"></div>${keyboardOpen?`<section class="entry-dock"><div class="entry-tools"><strong id="cursor">Bao ${sheet.position}</strong>${sheet.bag(sheet.position)?btn('delete','Xóa bao','context-delete',dis()||!!buffer):''}${iconButton('undo','undo','Hoàn tác',dis()||!!buffer||!sheet.canUndo)}${iconButton('hide-keys','hide','Ẩn bàn phím')}</div><div class="er-keypad">${[1,2,3,4,5,6,7,8,9].map(n=>btn('key',String(n),'digit',dis(),String(n))).join('')}${iconButton('voice','mic',voiceOK?'Nhập giọng nói':'Giọng nói ngoại tuyến chưa khả dụng',dis()||!voiceOK||!!buffer||!!sheet.bag(sheet.position))}${btn('key','0','digit',dis(),'0')}${iconButton('key','erase','Xóa một số',dis(),'⌫')}</div></section>`:''}`;
+}
 function field(name, label, value, max = 100, inputMode = 'text') { return `<label>${esc(label)}<input name="${esc(name)}" value="${esc(value)}" maxlength="${max}" inputmode="${inputMode}"></label>`; }
 function dialogContents() {
     const s = sheet;
@@ -80,7 +165,7 @@ function dialogContents() {
             break;
         case 'review':
             title = s.label;
-            body = sheetRows(preview,true);
+            body = '<div class="review-amount"><small>Thành tiền</small><strong>'+esc(money(preview?.amountVnd??null))+'</strong></div>'+sheetRows(preview,false,calcError,false)+btn('modal','Giá và trừ bì','er-wide',dis(),'terms');
             break;
         case 'group':
             title = selected.label;
@@ -89,7 +174,7 @@ function dialogContents() {
         case 'settings':
             title = 'Cài đặt';
             body = '<div class="data-actions">'+btn('history','Lịch sử')+btn('backup','Sao lưu')+btn('pick-file','Khôi phục từ tệp')+btn('archives','Bản lưu trước khôi phục')+
-                btn('sound',soundOn?'Âm báo hết cột · Bật':'Âm báo hết cột · Tắt')+(s&&!listOpen?btn('auto',s.auto?'Tự ghi · Bật':'Tự ghi · Tắt','',dis()):'')+
+                btn('sound',soundOn?'Âm báo hết cột · Bật':'Âm báo hết cột · Tắt')+(s&&!listOpen?btn('modal','Giá và trừ bì','',dis(),'terms'):'')+
                 btn('modal','Giá chọn nhanh','','','prices')+btn('switch',mode==='practice'?'Mở kho phiếu thứ hai':'Mở kho phiếu thứ nhất','',busy,mode==='practice'?'ledger':'practice')+
                 '</div><input type="file" id="backup-input" accept=".json,application/json" hidden>';
             break;
@@ -140,21 +225,13 @@ function render() {
     const previous = old?.dataset.act && old?.dataset.value ? { act: old.dataset.act, value: old.dataset.value } : null;
     const w = !listOpen && !!sheet && state().route==='weigh';
     const brand = `<span class="er-brand">${icon} Sổ Nông Dân</span>`;
-    root.innerHTML = `<div class="ledger-shell er-app ${w?'er-weigh':''}" aria-busy="${busy}"><main class="er-main"><header class="er-header">${w?btn('list','‹ Phiếu cân','',dis()):''}<h1>${w?esc(sheet.label):brand}</h1>${btn('modal','⚙','','','settings','Cài đặt')}</header>${!writable?'<p>Phiếu đang mở ở phiên khác.</p>'+btn('takeover','Tiếp quản nhập'):''}${error&&!modal?`<p class="er-error" role="alert">${esc(error)}</p>`:''}${w?weigh():renderList()}</main></div>${dialogContents()}`;
-    const dock = root.querySelector('.entry-dock');
-    if (dock && !dock.hidden && !modal) {
-        const fit = () => {
-            if (!dock.isConnected) return;
-            const height = getComputedStyle(dock).position==='fixed'?dock.getBoundingClientRect().height:0;
-            root.style.setProperty('--dock-height',height+'px');
-            if (focusCell && !busy) {
-                focusCell=false;
-                const cell=root.querySelector('[data-slot][aria-pressed=true]');
-                if(cell) cell.scrollIntoView({block:'nearest'});
-            }
-        };
-        fit();
-    } else root.style.setProperty('--dock-height','0px');
+    root.innerHTML = `<div class="ledger-shell er-app ${w?'er-weigh':''}" aria-busy="${busy}"><main class="er-main"><header class="er-header">${w?iconButton('list','back','Danh sách phiếu',dis()):''}<h1>${w?esc(sheet.label):brand}</h1>${iconButton('modal','settings','Cài đặt',busy,'settings')}</header>${!writable?'<p>Phiếu đang mở ở phiên khác.</p>'+btn('takeover','Tiếp quản nhập'):''}${error&&!modal?`<p class="er-error" role="alert">${esc(error)}</p>`:''}${w?weigh():renderList()}</main></div>${dialogContents()}`;
+    if(w){
+        const scroller=root.querySelector('.board-scroll');
+        renderBoards(scroller,focusCell&&!busy);
+        if(!busy)focusCell=false;
+        scroller.addEventListener('scroll',()=>{if(scroller.isConnected){boardScroll=scroller.scrollTop;renderBoards(scroller)}},{passive:true});
+    }
     const d = document.getElementById('modal');
     if (d) {
         if (typeof d.showModal === 'function') d.showModal();
@@ -215,6 +292,7 @@ async function changeMode(m, force = false) { if (busy)
     head = x.head;
     writable = x.writable;
     mode = m;
+    loadDates();
     try {
         localStorage.setItem('snd-rice-mode', m);
     }
@@ -250,10 +328,11 @@ else {
     if (buffer.length >= 3)
         return;
     buffer += k;
-} if (validRaw(buffer) && sheet.auto && !sheet.bag(sheet.position)) {
+} if (validRaw(buffer) && sheet.bag(sheet.position)) {modal='edit';render();return;}
+if (validRaw(buffer) && !sheet.bag(sheet.position)) {
     await commitRaw(buffer);
     return;
-} render(); }
+} mirrorBuffer(); }
 async function undoCreate() { guard(); const c = state().lastCreation; if (!c)
     throw Error('UNDO_CREATE_BLOCKED'); await mutate('Hoàn tác tạo mới', (l, s) => { if (c.kind === 'sheet') {
     l.undoEmptySheet(c.groupId, c.sheetId);
@@ -304,10 +383,11 @@ async function action(a, v) { if (busy)
     voiceStop();
     voiceStop = null;
 } switch (a) {
+    case 'fold': if(folded.has(v))folded.delete(v);else folded.add(v);render();break;
     case 'price': document.querySelector('[name=priceText]').value=v; break;
     case 'list': guard(); listOpen=true; render(); break;
     case 'hide-keys': keyboardOpen=false; render(); break;
-    case 'open-sheet': {const g=ledger.groups.find(g=>g.sheets.some(sh=>sh.sheetId===v)); listOpen=false; keyboardOpen=true; focusCell=true; await mutate('Mở phiếu',(_,s)=>{s.groupId=g.groupId;s.sheetId=v;s.route='weigh'});break;}
+    case 'open-sheet': {boardScroll=0;const g=ledger.groups.find(g=>g.sheets.some(sh=>sh.sheetId===v)); listOpen=false; keyboardOpen=true; focusCell=true; await mutate('Mở phiếu',(_,s)=>{s.groupId=g.groupId;s.sheetId=v;s.route='weigh'});break;}
     case 'modal':
         showModal(v);
         break;
@@ -455,6 +535,7 @@ async function action(a, v) { if (busy)
         render();
         try {
             head = await store.restore(head, backup);
+            loadDates();
             modal = '';
             backup = null;
             notice = 'Đã khôi phục và đọc lại';
@@ -498,7 +579,7 @@ root.addEventListener('submit', e => { const f = e.target; if (!f.dataset.form |
         applyTerms(active(l,s),t);s.lastCreation=null;
     });
     if(ok){remember('terms-'+mode,t);if(t.priceText)remember('recent-price',t.priceText);
-        if(creating){listOpen=false;keyboardOpen=true;focusCell=true;render();}}
+        if(creating){loadDates();boardScroll=0;listOpen=false;keyboardOpen=true;focusCell=true;render();}}
 }
 else if (f.dataset.form === 'jump') {
     if (!/^[1-9][0-9]{0,4}$/.test(d.page ?? ''))
@@ -544,15 +625,12 @@ window.addEventListener('paste', e => { if (!head || listOpen || state().route !
     error = 'Chỉ dán đúng 3 chữ số';
     render();
     return;
-} buffer = v; if (validRaw(v) && sheet?.auto && !sheet.bag(sheet.position))
+} buffer = v; if (validRaw(v) && !sheet.bag(sheet.position))
     void commitRaw(v).catch(x => { error = message(x); render(); });
-else
-    render(); });
+else {if(validRaw(v))modal='edit'; render();} });
 window.addEventListener('resize', () => {
-    const dock = root.querySelector('.entry-dock:not([hidden])');
-    if (!dock || modal) return;
-    root.style.setProperty('--dock-height', (getComputedStyle(dock).position==='fixed'?dock.offsetHeight:0)+'px');
-    root.querySelector('[data-slot][aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+    const scroller=root.querySelector('.board-scroll');
+    if(scroller && !modal) renderBoards(scroller,true);
 });
 window.addEventListener('beforeunload', e => { if (busy || buffer || voiceStop) {
     e.preventDefault();
