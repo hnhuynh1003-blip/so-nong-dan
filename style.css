@@ -274,7 +274,7 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
     text-size-adjust:100%;
 }
 .board-scroll {
-    --page-height:104px;
+    --page-height:66px;
     --board-height:390px;
     --bag-grid:248px;
     overflow-x:hidden;
@@ -290,34 +290,25 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 .weigh-board .er-columns>div {background:#f9e5a0;border-radius:4px}
 .board-total {
     display:flex;
-    justify-content:center;
+    justify-content:flex-end;
     align-items:center;
     padding:0 6px;
     color:#a32420;
     font-size:clamp(24px,6.5vw,30px);
     line-height:1;
 }
-.sheet-list .er-header {border-bottom:0}
 .page-total {
-    width:64%;
-    height:calc(var(--page-height) - 12px);
-    margin:4px auto 8px;
-    display:grid;
-    grid-template-rows:auto minmax(0,1fr);
-    align-items:stretch;
-    text-align:center;
-    overflow:hidden;
-    border:1px solid #e9b450;
-    border-radius:12px;
-    background:#fffdf8;
-    box-shadow:0 2px 6px #483d261a;
-    padding:0;
-    color:var(--ink);
+    height:var(--page-height);
+    gap:8px;
+    border:0;
+    border-block:4px solid var(--paper);
+    border-radius:9px;
+    background:#e8efe2;
+    color:var(--deep);
+    padding:0 10px;
 }
-.page-total>div {padding:5px 4px;background:#f4bd59;color:#483218}
 .page-total h2 {margin:0;font-size:15px}
-.page-total small {color:inherit}
-.page-total strong {align-self:center;white-space:nowrap;font-size:clamp(22px,6vw,30px)}
+.page-total strong {white-space:nowrap;font-size:clamp(21px,6vw,27px)}
 @media(max-width:650px) {
     .ledger-shell.er-weigh .er-main {
         padding-inline:max(5px,env(safe-area-inset-left)) max(5px,env(safe-area-inset-right));

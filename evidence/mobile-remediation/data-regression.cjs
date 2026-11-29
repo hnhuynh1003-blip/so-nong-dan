@@ -103,9 +103,9 @@ async function cannotReplay(page, head) {
         assert.deepEqual(await totals(page),['—','0','—']);
         await sheet(page,'Giá 7000','7000','none','445');
         await sheet(page,'Giá 8000','8000','custom','442');
-        assert.deepEqual(await totals(page),['87,7','2','657.100']);
+        assert.deepEqual(await totals(page),['87.7','2','657.100']);
         await sheet(page,'Thiếu điều kiện','','','450');
-        assert.deepEqual(await totals(page),['87,7 *','3','657.100 *']);
+        assert.deepEqual(await totals(page),['87.7 *','3','657.100 *']);
         assert.equal(await page.locator('.farmer-summary p').count(),1);
         const dir=path.join(process.env.RICE_EVIDENCE_DIR,'screenshots');
         await page.screenshot({path:path.join(dir,'farmer-totals-390.png'),fullPage:true});
@@ -113,11 +113,11 @@ async function cannotReplay(page, head) {
         await page.getByRole('button',{name:'Tùy chọn phiếu Giá 8000',exact:true}).click();
         await act(page,'request-delete');
         await confirm(page,/1 phiếu cân · 1 bao/);
-        assert.deepEqual(await totals(page),['44,5 *','2','311.500 *']);
+        assert.deepEqual(await totals(page),['44.5 *','2','311.500 *']);
         await cannotReplay(page,old);
         await page.reload();
         await page.locator('.farmer-summary').waitFor();
-        assert.deepEqual(await totals(page),['44,5 *','2','311.500 *']);
+        assert.deepEqual(await totals(page),['44.5 *','2','311.500 *']);
         await page.evaluate(()=>{
             Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'});
             document.dispatchEvent(new Event('visibilitychange'));
@@ -171,7 +171,7 @@ async function cannotReplay(page, head) {
         await page.locator('#backup-input').setInputFiles(backup);
         await act(page,'restore');
         await act(page,'farmer');
-        assert.deepEqual(await totals(page),['50','1','400.000']);
+        assert.deepEqual(await totals(page),['50.0','1','400.000']);
         await dataMenu(page);
         await act(page,'request-reset','practice');
         await confirm(page,/1 phiếu cân · 1 bao/);
