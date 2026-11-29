@@ -241,8 +241,6 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 .voice-dock .voice-weight{padding:3px;font-size:clamp(28px,8vw,42px);background:transparent}
 .voice-dock .voice-submit{width:100%;min-height:48px}
 .voice-secondary button{background:transparent;border:0;font-size:13px}
-.voice-dock form{display:flex;gap:8px;align-items:end}
-.voice-dock input[name=raw]{width:90px;display:block}
 @media(max-height:450px) and (orientation:landscape){
     .er-weigh .voice-dock{max-height:100%;width:100%}
 }
@@ -256,11 +254,11 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 .voice-options label {display:flex;align-items:center;gap:6px;font-size:13px}
 .voice-options input {width:20px;min-height:26px;flex:none}
 .voice-dock:has(.voice-options) :is(.voice-status,.voice-transcript,.voice-weight) {visibility:hidden}
-.voice-dock :is(.voice-status,.voice-transcript,.voice-weight,.voice-submit,.voice-secondary,.voice-pad form) {grid-column:1}
+.voice-dock :is(.voice-status,.voice-transcript,.voice-weight,.voice-submit,.voice-secondary) {grid-column:1}
 .voice-dock .voice-status {grid-row:2}
 .voice-dock .voice-transcript {grid-row:3}
 .voice-dock .voice-weight {grid-row:4}
-.voice-dock :is(.voice-submit,.voice-pad form) {grid-row:5}
+.voice-dock .voice-submit {grid-row:5}
 .voice-dock .voice-secondary {grid-row:6}
 .ledger-shell .weigh-header {margin-bottom:4px}
 .weigh-summary strong {font-size:clamp(23px,6.8vw,30px)}
@@ -297,7 +295,20 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
     font-size:clamp(24px,6.5vw,30px);
     line-height:1;
 }
-.sheet-list .er-header {border-bottom:0}
+.ledger-shell.sheet-list .er-header {
+    padding-inline:5px;
+    border-bottom:0;
+    border-radius:14px;
+    background:var(--deep);
+    color:white;
+}
+.voice-secondary [data-act=voice-edit] {
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:4px;
+}
+.voice-secondary [data-act=voice-edit] svg {width:16px;height:16px}
 .page-total {
     width:64%;
     height:calc(var(--page-height) - 12px);
