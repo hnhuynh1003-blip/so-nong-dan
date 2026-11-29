@@ -1,6 +1,6 @@
 /** Dependency-free practice renderer of the recovered ER-03 interaction and Field Ledger CSS. */
 import { layout, boardPositions, validRaw } from '../early-release/working.js';
-import { groupSnapshot, applyTerms, rawWeightDisplay, errorCode, mass, money, integerText } from '../early-release/preview.js';
+import { groupSnapshot, applyTerms, errorCode, mass as exactMass, money, integerText } from '../early-release/preview.js';
 import { riceSheetPreview as sheetPreview, riceGroupPreview as groupPreview } from './calculation.js';
 import { convertMass } from '../modules/shared/exact-arithmetic/index.js';
 import { LocalStore, newIds, jsonClone, materialize } from './store.js';
@@ -28,7 +28,7 @@ catch (e) {
         groupError = message(e);
     } }
 const btn = (act, label, cls = '', disabled = false, value = '', aria = '') => `<button type="button" data-act="${esc(act)}"${value ? ` data-value="${esc(value)}"` : ''}${cls ? ` class="${esc(cls)}"` : ''}${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
-const releaseVersion='2026.11.30.3';
+const releaseVersion='2026.11.30.4';
 let updateFrozen=false;
 let voiceLocal='unavailable', voiceSession=null;
 const voiceMs=(from,to)=>Number.isFinite(from)&&Number.isFinite(to)?Math.round(to-from)+' ms':'—';
@@ -58,6 +58,13 @@ function grossKilograms(grams) {
     const tenths=BigInt(grams.numerator)/(BigInt(grams.denominator)*100n);
     return `${grossInteger.format(tenths/10n)}.${tenths%10n}`;
 }
+function mass(value) {
+    const formatted = exactMass(value);
+    if (!formatted.endsWith(' kg')) return formatted;
+    const [whole, fraction='0'] = formatted.slice(0,-3).split(',');
+    return whole.replaceAll('.',',')+'.'+fraction+' kg';
+}
+const rawWeightDisplay = raw => validRaw(raw) ? boardWeight(raw)+' kg' : '—';
 function sheetRows(p, err=calcError) {
     const rows=[['Số bao',p?.count??'—'],['Tổng gộp',mass(p?.grossGram??null)],['Trừ bì',mass(p?.tareGram??null)],['Sau trừ bì',mass(p?.physicalNetGram??null)],['Đơn giá',p?.priceVndPerKg?integerText(p.priceVndPerKg)+' đ/kg':'—']];
     rows.push(['Thành tiền tính lại',money(p?.amountVnd??null)]);
@@ -122,7 +129,7 @@ const priceLabel = value => value ? integerText(value)+' đ/kg' : '—';
 function tareAgreement(terms) {
     if (terms.noTare) return 'Không trừ bì';
     if (!terms.hasTare) return 'Chưa xác định';
-    return integerText(terms.agreedBagCountText)+' bao / '+terms.tareKgText.replace('.',',')+' kg';
+    return integerText(terms.agreedBagCountText)+' bao / '+(terms.tareKgText.includes('.') ? terms.tareKgText : terms.tareKgText+'.0')+' kg';
 }
 function exactKilograms(value) {
     const formatted = mass(value);
@@ -193,8 +200,7 @@ function renderList() {
             return `<div class="sheet-list-item">${card}${iconButton('sheet-menu','more','Tùy chọn phiếu '+sh.label,dis(),sh.sheetId)}</div>`;
         });
         let totals;try{totals=groupPreview(groupSnapshot(farmer))}catch{}
-        return `<div class="farmer-tools"><span>Năm ${esc(farmer.year)}</span></div>
-            <div class="list-heading"><h2>Phiếu cân</h2>${btn('modal','＋ Tạo phiếu','er-primary',dis(),'sheet-new')}</div>
+        return `<div class="list-heading"><h2>Phiếu cân</h2>${btn('modal','＋ Tạo phiếu','er-primary',dis(),'sheet-new')}</div>
             ${cards.join('') || '<p class="empty-list">Chưa có phiếu cân.</p>'}${farmerSummary(farmer,totals)}`;
     }
     const cards=ledger.groups.map(g=>{
@@ -416,7 +422,7 @@ function render() {
     const previous = old?.dataset.act && old?.dataset.value ? { act: old.dataset.act, value: old.dataset.value } : null;
     const w = !listOpen && !!sheet && state().route==='weigh';
     const brand = `<span class="er-brand">${icon} Sổ Nông Dân</span>`;
-    root.innerHTML = `<div class="ledger-shell er-app ${w?'er-weigh':''}" aria-busy="${busy}"><main class="er-main"> ${w?weighHeader():`<header class="er-header">${currentFarmer()?iconButton('farmers','back','Danh sách nông dân',busy):''}<h1>${currentFarmer()?esc(currentFarmer().label):brand}</h1>${currentFarmer()?iconButton('farmer-menu','more','Tùy chọn nông dân',dis()):''}${iconButton('modal','settings','Cài đặt',busy,'settings')}</header>`}${error&&!modal?`<p class="er-error" role="alert">${esc(error)}</p>`:''}${w?weigh():renderList()}</main></div>${dialogContents()}`;
+    root.innerHTML = `<div class="ledger-shell er-app ${w?'er-weigh':currentFarmer()?'sheet-list':''}" aria-busy="${busy}"><main class="er-main"> ${w?weighHeader():`<header class="er-header">${currentFarmer()?iconButton('farmers','back','Danh sách nông dân',busy):''}<h1>${currentFarmer()?esc(currentFarmer().label):brand}</h1>${currentFarmer()?iconButton('farmer-menu','more','Tùy chọn nông dân',dis()):''}${iconButton('modal','settings','Cài đặt',busy,'settings')}</header>`}${error&&!modal?`<p class="er-error" role="alert">${esc(error)}</p>`:''}${w?weigh():renderList()}</main></div>${dialogContents()}`;
     if(w){
         const scroller=root.querySelector('.board-scroll');
         renderBoards(scroller,focusCell&&!busy);
