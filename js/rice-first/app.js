@@ -28,9 +28,15 @@ catch (e) {
         groupError = message(e);
     } }
 const btn = (act, label, cls = '', disabled = false, value = '', aria = '') => `<button type="button" data-act="${esc(act)}"${value ? ` data-value="${esc(value)}"` : ''}${cls ? ` class="${esc(cls)}"` : ''}${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
-const releaseVersion='2026.11.29.15';
+const releaseVersion='2026.11.30.1';
 let updateFrozen=false;
 let voiceLocal='unavailable', voiceSession=null;
+const voiceMs=(from,to)=>Number.isFinite(from)&&Number.isFinite(to)?Math.round(to-from)+' ms':'—';
+function voiceTiming(timing) {
+    if(!timing)return '';
+    const {start,interim,speechEnd,final,save,ack,restart}=timing;
+    return `<p class="voice-timing">Interim ${voiceMs(start,interim)} · Hết lời ${voiceMs(start,speechEnd)} · Final ${voiceMs(speechEnd,final)} · ACK ${voiceMs(save,ack)} · Mic lại ${voiceMs(ack,restart)}</p>`;
+}
 const voiceErrors={
     'not-allowed':'Mic chưa được cấp quyền. Kiểm tra quyền Micrô của trang và của Chrome trong Android.',
     'service-not-allowed':'Thiết bị không cho phép dịch vụ nhận dạng.',
@@ -261,7 +267,7 @@ function weighHeader() {
 }
 function voiceDock() {
     const v=voiceSession;
-    const canConfirm=!!v.candidate && !v.paused && !v.saving && !dis();
+    const canConfirm=!!(v.candidate ?? v.interim) && !v.paused && !v.saving && !dis();
     const readyToListen=!v.stop && !v.saving && !v.installing && (!v.candidate || v.paused);
     const shown=v.candidate ?? v.interim;
     return `<section class="entry-dock voice-dock" aria-label="Cân bằng giọng nói"><div class="voice-pad">
@@ -272,6 +278,7 @@ function voiceDock() {
             <label><input type="checkbox" id="voice-cloud" ${v.online?'checked':''}> Cho phép trình duyệt gửi âm thanh để nhận dạng trực tuyến</label>
             <label class="voice-auto"><input type="checkbox" id="voice-auto" ${v.auto?'checked':''}> Tự nhập khi đủ tin cậy</label>
             ${['downloadable','downloading'].includes(voiceLocal)?btn('voice-install','Tải gói tiếng Việt','',v.installing):''}
+            ${voiceTiming(v.lastTiming ?? v.capture?.timing)}
         </div>`:''}
         <p class="voice-status" role="status">${esc(v.status)}</p>
         <p class="voice-transcript" aria-label="Chữ nhận diện" title="${esc(v.transcript || '')}">${esc(v.transcript || '—')}</p>
@@ -606,17 +613,27 @@ function listenForBag(source) {
     session.ambiguous=false;
     session.audioStarted=false;
     session.status='Đang mở mic…';
-    const capture={sheetId:sheet.sheetId,revision:sheet.revisionId,position:sheet.position};
+    const capture={sheetId:sheet.sheetId,revision:sheet.revisionId,position:sheet.position,timing:{start:performance.now()}};
     session.capture=capture;
     const isCurrent=()=>voiceSession===session && session.capture===capture && !session.paused;
     try {
         session.stop=listen(source==='local',{
+            onTiming:stage=>{
+                if(!isCurrent())return;
+                capture.timing[stage] ??= performance.now();
+                if(stage==='audio' && session.lastTiming?.ack && session.lastTiming.restart===undefined)
+                    session.lastTiming.restart=capture.timing.audio;
+            },
             onStatus:status=>{if(isCurrent()){session.status=status;session.audioStarted=true;render()}},
             onTranscript:(transcript, raw)=>{if(isCurrent()){
                 session.transcript=transcript;
                 const output=root.querySelector('.voice-transcript');
                 if(output){output.textContent=transcript||'—';output.title=transcript;}
                 session.interim=raw;
+                for(const action of ['voice-confirm','voice-edit']){
+                    const button=root.querySelector(`[data-act="${action}"]`);
+                    if(button)button.disabled=!raw || dis() || !!session.paused;
+                }
                 const weight=root.querySelector('.voice-weight');
                 if(weight)weight.textContent=session.interim?rawWeightDisplay(session.interim):buffer?buffer.padEnd(3,'·'):'—';
             }},
@@ -625,6 +642,15 @@ function listenForBag(source) {
                 session.stop=null;
                 session.interim=null;
                 if(!foreground() || dis()) {pauseVoice('Mic tạm dừng. Bấm nghe lại để tiếp tục.');return;}
+                if(result?.ignored){
+                    session.status='Chưa nghe thấy số cân.';
+                    if(!session.retriedChatter){
+                        session.retriedChatter=true;
+                        setTimeout(()=>{if(isCurrent() && !modal && foreground())listenForBag(source)},150);
+                    }
+                    render();return;
+                }
+                session.retriedChatter=false;
                 if(result?.ambiguous){
                     session.ambiguous=true;
                     session.status='Nhiều cách hiểu. Sửa số để xác nhận hoặc nghe lại.';
@@ -659,13 +685,19 @@ function listenForBag(source) {
 async function saveVoiceBag(raw) {
     const session=voiceSession;
     const capture=session?.capture;
-    if(!capture || session.saving || session.paused || dis() || !foreground() || (!session.candidate && !(session.ambiguous && session.editing))) return;
+    if(!capture || session.saving || session.paused || dis() || !foreground() || (!session.candidate && !session.interim && !(session.ambiguous && session.editing))) return;
     if(!validRaw(raw)){session.status='Nhập đúng ba chữ số, khác 000.';render();return;}
     if(sheet?.sheetId!==capture.sheetId || sheet.revisionId!==capture.revision ||
         sheet.position!==capture.position || sheet.bag(sheet.position)){
         pauseVoice('Vị trí bao đã đổi. Kiểm tra lại trước khi cân tiếp.');return;
     }
     session.saving=true;
+    const stop=session.stop;
+    session.stop=null;
+    session.capture=null;
+    stop?.();
+    capture.timing.save=performance.now();
+    session.interim=null;
     session.candidate=null;
     session.editing=false;
     session.status='Đang lưu bao…';
@@ -679,7 +711,11 @@ async function saveVoiceBag(raw) {
     },true,nextCount%5===0,false);
     if(voiceSession!==session)return;
     session.saving=false;
-    if(ok)session.saved=nextCount;
+    if(ok){
+        session.saved=nextCount;
+        capture.timing.ack=performance.now();
+        session.lastTiming=capture.timing;
+    }
     if(ok && !session.paused && foreground())listenForBag(session.source);
     else {
         session.status=ok?'Đã lưu. Mic tạm dừng.':'Chưa xác nhận lưu. Kiểm tra phiếu trước khi nhập lại.';
@@ -804,10 +840,16 @@ async function action(a, v) { if (busy || updateFrozen || document.hidden)
         render();break;
     }
     case 'voice-edit':
-        if(voiceSession?.candidate || voiceSession?.ambiguous){voiceSession.editing=true;render();root.querySelector('[name=raw]')?.select()}
+        if(voiceSession?.candidate || voiceSession?.interim || voiceSession?.ambiguous){
+            if(voiceSession.interim && !voiceSession.candidate){
+                voiceSession.candidate=voiceSession.interim;
+                voiceSession.interim=null;
+                voiceSession.stop?.();voiceSession.stop=null;
+            }
+            voiceSession.editing=true;render();root.querySelector('[name=raw]')?.select()}
         break;
     case 'voice-confirm':
-        await saveVoiceBag(voiceSession?.candidate);
+        await saveVoiceBag(voiceSession?.candidate ?? voiceSession?.interim);
         break;
     case 'voice-settings':
         if(voiceSession){voiceSession.settings=!voiceSession.settings;render();}
@@ -817,7 +859,7 @@ async function action(a, v) { if (busy || updateFrozen || document.hidden)
         pauseVoice('Mic đã dừng.');
         break;
     case 'voice-keyboard': {
-        const draft=voiceSession?.edited ?? voiceSession?.candidate;
+        const draft=voiceSession?.edited ?? voiceSession?.candidate ?? voiceSession?.interim;
         if(/^[0-9]{1,3}$/.test(draft ?? ''))buffer=draft;
         stopVoice();
         keyboardOpen=true;

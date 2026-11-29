@@ -66,7 +66,7 @@ const speak = (page, transcripts) => page.evaluate(alts=>window.deliver(alts),tr
         const first=[['bốn sáu hai',0.999],['462',0.995]];
         const height=await page.locator('.voice-dock').evaluate(el=>el.offsetHeight);
         await page.evaluate(()=>{window.firstDelivery=window.deliver;window.deliver([['462',0.999]],false)});
-        assert.equal(await locator(page,'voice-confirm').isEnabled(),false);
+        assert.equal(await locator(page,'voice-confirm').isEnabled(),true);
         assert.equal(await page.evaluate(()=>window.mic.interimResults),true);
         assert.equal(await page.locator('.voice-transcript').innerText(),'462');
         assert.equal(await page.locator('.voice-weight').innerText(),'46,2 kg');
@@ -78,12 +78,16 @@ const speak = (page, transcripts) => page.evaluate(alts=>window.deliver(alts),tr
         assert.ok(await page.locator('.board-scroll').isVisible());
         await page.evaluate(()=>window.mic.onspeechend());
         assert.match(await page.locator('.voice-status').innerText(),/Đang xử lý/);
-        await speak(page,first);
+        await page.evaluate(()=>window.deliver([['462',0.999]],false));
         assert.equal(await page.locator('.voice-weight').innerText(),'46,2 kg');
         await page.screenshot({path:path.join(process.env.RICE_EVIDENCE_DIR,'screenshots','voice-confirm-390.png')});
         await click(page,'voice-confirm');
         await waitCount(page,1);
-        await page.evaluate(()=>window.firstDelivery([['462',0.999]]));
+        await page.evaluate(()=>window.firstDelivery([['463',0.999]]));
+        await waitCount(page,1);
+        await click(page,'voice-settings');
+        assert.match(await page.locator('.voice-timing').innerText(),/Interim \d+ ms.*Hết lời \d+ ms.*Final —.*ACK \d+ ms.*Mic lại \d+ ms/);
+        await click(page,'voice-settings');
         await speak(page,[['bốn ba hai',0.96]]);
         await click(page,'voice-edit');
         await page.locator('[name=raw]').fill('000');
@@ -102,6 +106,9 @@ const speak = (page, transcripts) => page.evaluate(alts=>window.deliver(alts),tr
         });
         assert.equal(await locator(page,'voice-confirm').isEnabled(),false);
         await click(page,'voice-retry');
+        await page.evaluate(()=>{window.quiet=window.deliver;window.deliver([['tiếng máy đang chạy',0.9]])});
+        await page.waitForFunction(()=>window.deliver!==window.quiet);
+        await waitCount(page,2);
         await speak(page,[['462',0.999],['463',0.99]]);
         assert.match(await page.locator('.voice-status').innerText(),/Nhiều cách hiểu/);
         assert.equal(await locator(page,'voice-confirm').isEnabled(),false);
@@ -121,7 +128,7 @@ const speak = (page, transcripts) => page.evaluate(alts=>window.deliver(alts),tr
         await click(page,'voice-confirm');
         await waitCount(page,4);
         for(let n=5;n<=5;n++){
-            await speak(page,first);
+            await speak(page,[['462',0.999]]);
             await waitCount(page,n);
         }
         assert.match(await page.locator('.voice-position').innerText(),/Bao 6/);

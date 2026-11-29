@@ -59,7 +59,11 @@ function recognitionCandidate(results) {
     const heard = results.map(result => readTranscript(result[0]?.transcript ?? ''));
     const valid = heard.filter(item => item.raw);
     if (heard.some(item => item.ambiguous) || valid.length > 1) return { ambiguous:true };
-    if (valid.length !== 1) return null;
+    if (valid.length !== 1) {
+        const hasNumber = results.some(result => (result[0]?.transcript ?? '').normalize('NFC')
+            .toLocaleLowerCase('vi').match(/[\p{L}\p{M}]+|[0-9]/gu)?.some(token => digits.has(token) || /^[0-9]$/.test(token)));
+        return hasNumber ? null : { ignored:true };
+    }
     const raw = valid[0].raw;
     const alternatives = Array.from(results.find((_, i) => heard[i].raw === raw));
     const conflicting = alternatives.slice(1).map(item => readTranscript(item.transcript));
@@ -67,12 +71,12 @@ function recognitionCandidate(results) {
     const confidence = alternatives[0].confidence;
     const plain = /^(?:[0-9]{3}|[0-9]{2}[,.][0-9]|(?:[\p{L}\p{M}]+|[0-9])(?:\s+(?:[\p{L}\p{M}]+|[0-9])){2})[.!?]?$/u;
     const trusted = results.length === 1 && Number.isFinite(confidence) && confidence >= 0.99 &&
-        confidence <= 1 && alternatives.length > 1 &&
+        confidence <= 1 &&
         alternatives.every(item => plain.test(item.transcript.trim()) && parseVoice(item.transcript) === raw);
     return { raw, trusted };
 }
 
-export function listen(local, { onResult, onStatus, onTranscript, onError }) {
+export function listen(local, { onResult, onStatus, onTranscript, onError, onTiming = () => {} }) {
     const C = constructor();
     if (!C) throw Error('Trình duyệt chưa hỗ trợ nhận dạng giọng nói.');
     const mic = new C();
@@ -100,16 +104,23 @@ export function listen(local, { onResult, onStatus, onTranscript, onError }) {
         callback(value);
     }
     const timer = setTimeout(() => finish(onError, 'timeout'), 15000);
-    mic.onaudiostart = () => { if (!ended) onStatus('Mic đang nghe'); };
-    mic.onspeechend = mic.onaudioend = () => { if (!ended) onStatus('Đang xử lý…'); };
+    mic.onaudiostart = () => { if (!ended) {onTiming('audio');onStatus('Mic đang nghe');} };
+    mic.onaudioend = () => { if (!ended) onStatus('Đang xử lý…'); };
+    mic.onspeechend = () => {
+        if (ended) return;
+        onTiming('speechEnd');onStatus('Đang xử lý…');
+        try { mic.stop?.(); } catch {}
+    };
     mic.onresult = event => {
         if (ended) return;
         const results = Array.from(event.results);
         const transcript = results.map(item => item[0]?.transcript ?? '').join(' ');
         const candidate = recognitionCandidate(results);
+        const final = results.length > 0 && results.every(item => item.isFinal);
+        if (final) onTiming('final');
+        else if (results.length) onTiming('interim');
         onTranscript(transcript, candidate?.raw ?? null);
-        if (results.length && results.every(item => item.isFinal))
-            finish(onResult, candidate);
+        if (final) finish(onResult, candidate);
     };
     mic.onerror = event => {
         if (event.error === 'phrases-not-supported' && mic.phrases?.length) {

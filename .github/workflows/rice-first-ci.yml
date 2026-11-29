@@ -113,6 +113,12 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
+      - name: Build isolated Android microphone probe
+        if: github.ref_name == 'engineering/rice-mobile-v1'
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          bash evidence/mobile-remediation/android-probe/build.sh "$RICE_EVIDENCE_DIR"
+
       - name: Upload screenshots, logs and verification results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
