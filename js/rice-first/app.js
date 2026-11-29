@@ -148,7 +148,7 @@ const boardOffset=n=>(n-1)*boardHeight+Math.floor((n-1)/3)*pageHeight;
 function renderBoards(scroller, reveal=false) {
     const active=layout(sheet.position);
     if(reveal){
-        const top=boardOffset(active.board)+44+(active.row-1)*48;
+        const top=boardOffset(active.board)+56+(active.row-1)*48;
         if(top<boardScroll || top+48>boardScroll+scroller.clientHeight)
             boardScroll=Math.max(0,top-Math.max(0,(scroller.clientHeight-48)/2));
     }
@@ -159,10 +159,10 @@ function renderBoards(scroller, reveal=false) {
         const blocks=[];
         for(let n=start;n<=end;n++){
             const board=preview?.boards.find(x=>x.index===String(n));
-            blocks.push(`<section class="weigh-board"><header><h2>Bảng ${n}</h2><strong>${board?esc(mass(board.grossGram)):preview?'0 kg':'—'}</strong></header><div class="er-grid">${boardPositions(n).map(pos=>{
+            blocks.push(`<section class="weigh-board"><header><h2>Bảng ${n}</h2><strong>${board?esc(mass(board.grossGram)):preview?'0 kg':'—'}</strong></header><div class="column-headings" aria-hidden="true">${[1,2,3,4,5].map(i=>`<span>C${i}</span>`).join('')}</div><div class="er-grid">${boardPositions(n).map(pos=>{
                 const raw=sheet.bag(pos)?.raw, on=pos===sheet.position;
                 return `<button data-act="slot" data-slot="${pos}" data-value="${pos}" aria-label="Bao ${pos}, ${raw?esc(rawWeightDisplay(raw)):'trống'}" aria-pressed="${on}" ${dis()?'disabled':''}><small>${pos}</small><strong>${raw?esc(rawWeightDisplay(raw).replace(' kg','')):'—'}</strong></button>`;
-            }).join('')}</div><div class="er-columns">${[1,2,3,4,5].map(i=>{const col=preview?.columns.find(x=>x.index===String((n-1)*5+i));return `<div role="group" aria-label="Tổng cột ${i}, ki-lô-gam"><small aria-hidden="true">C${i}</small><strong>${col?esc(kg(col.grossGram)):preview?'0':'—'}</strong></div>`}).join('')}</div></section>`);
+            }).join('')}</div><div class="er-columns">${[1,2,3,4,5].map(i=>{const col=preview?.columns.find(x=>x.index===String((n-1)*5+i));const total=col?kg(col.grossGram):preview?'0':'—';return `<div role="group" aria-label="Tổng cột ${i}, ki-lô-gam"><strong${total.length>=5?' class="wide-total"':''}>${esc(total)}</strong></div>`}).join('')}</div></section>`);
             if(n%3===0){const page=preview?.pages.find(p=>p.index===String(n/3));blocks.push(`<div class="page-total">Tổng trang ${n/3}<b>${page?esc(mass(page.grossGram)):preview?'0 kg':'—'}</b></div>`)}
         }
         scroller.innerHTML=`<div style="height:${boardOffset(start)}px"></div>${blocks.join('')}<div style="height:${boardOffset(sheet.boards+1)-boardOffset(end+1)}px"></div>`;

@@ -15,11 +15,11 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{background:var(--selected)}
 .entry-dock[hidden]{display:none}
 .er-grid button{background:var(--col);color:#17291e}
-.er-grid button:nth-child(-n+5),.er-columns>div:nth-child(1){--col:#e7f0df;--sum:#c8ddba}
-.er-grid button:nth-child(n+6):nth-child(-n+10),.er-columns>div:nth-child(2){--col:#e4eef4;--sum:#c1dbe8}
-.er-grid button:nth-child(n+11):nth-child(-n+15),.er-columns>div:nth-child(3){--col:#faf0d8;--sum:#eddaa7}
-.er-grid button:nth-child(n+16):nth-child(-n+20),.er-columns>div:nth-child(4){--col:#f5e7df;--sum:#e7c9b9}
-.er-grid button:nth-child(n+21),.er-columns>div:nth-child(5){--col:#eee8f4;--sum:#d9c9e6}
+.er-grid button:nth-child(-n+5),.column-headings>span:nth-child(1),.er-columns>div:nth-child(1){--col:#e7f0df;--sum:#c8ddba}
+.er-grid button:nth-child(n+6):nth-child(-n+10),.column-headings>span:nth-child(2),.er-columns>div:nth-child(2){--col:#e4eef4;--sum:#c1dbe8}
+.er-grid button:nth-child(n+11):nth-child(-n+15),.column-headings>span:nth-child(3),.er-columns>div:nth-child(3){--col:#faf0d8;--sum:#eddaa7}
+.er-grid button:nth-child(n+16):nth-child(-n+20),.column-headings>span:nth-child(4),.er-columns>div:nth-child(4){--col:#f5e7df;--sum:#e7c9b9}
+.er-grid button:nth-child(n+21),.column-headings>span:nth-child(5),.er-columns>div:nth-child(5){--col:#eee8f4;--sum:#d9c9e6}
 .er-columns>div{background:var(--sum);border-radius:5px;padding:5px 0}
 .er-grid button[aria-pressed=true]{background:#205b40;color:white;outline:3px solid #123d29;outline-offset:-3px}
 .er-grid button[aria-pressed=true] small{color:white}
@@ -53,7 +53,7 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 .scale-stats strong{display:block;font-size:clamp(24px,7vw,34px);line-height:1.2;color:var(--deep);letter-spacing:-.03em}
 .scale-stats em{font-size:16px;font-style:normal;font-weight:500}.review-link{margin-left:auto;border:0;background:transparent;color:var(--deep);font-weight:650}
 .board-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;scrollbar-width:thin}
-.weigh-board{height:330px;display:grid;grid-template-rows:44px 240px 46px}
+.weigh-board{height:330px;display:grid;grid-template-rows:36px 20px 240px 34px}
 .weigh-board header,.page-total{display:flex;align-items:center;justify-content:space-between}
 .weigh-board header h2{font-size:18px;margin:0}.weigh-board header strong{font-size:21px;color:var(--deep)}
 .weigh-board .er-grid{grid-template-rows:repeat(5,1fr);gap:3px;margin:0}
@@ -110,7 +110,11 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 .weigh-board .er-grid button small{font-size:10px;line-height:1}
 .entry-dock .er-keypad button.digit{font-size:clamp(32px,9vw,36px);line-height:1;color:#122719;font-weight:700;padding-block:2px}
 .weigh-board .er-columns>div{min-width:0;padding:1px 0}
-.weigh-board .er-columns small{font-size:clamp(9px,2.6vw,11px);line-height:1;margin:0}
-.weigh-board .er-columns strong{font-size:clamp(21px,6.2vw,28px);line-height:1.08;font-weight:750;color:#172d21;letter-spacing:-.055em;white-space:nowrap}
+.column-headings{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding-bottom:2px;text-align:center}
+.column-headings span{background:var(--col);color:var(--ink);font-size:12px;font-weight:650;line-height:18px;border-radius:3px}
+.weigh-board .er-columns>div{container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-items:center;padding:0}
+.weigh-board .er-columns strong{width:max-content;font-size:clamp(28px,8vw,32px);line-height:1;font-weight:800;color:#172d21;letter-spacing:-.045em;white-space:nowrap}
+@container(max-width:84px){.wide-total{transform:scaleX(.88)}}
+@container(max-width:66px){.wide-total{transform:scaleX(.78)}}
 .entry-tools{height:auto;min-height:56px}.live-entry{margin-right:auto;display:grid;align-content:center}
 .entry-tools #cursor{font-size:12px;line-height:1.2}.live-entry output{font-size:clamp(30px,8vw,36px);font-weight:750;line-height:1;letter-spacing:.04em;color:var(--deep)}
