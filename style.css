@@ -49,9 +49,9 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 .er-weigh .er-header,.entry-dock{flex:none}
 .ledger-shell .weigh-header {
     display:grid;
-    gap:2px;
-    margin:4px 0 8px;
-    padding:2px 6px 6px;
+    gap:0;
+    margin:4px 0;
+    padding:0 5px 4px;
     border:0;
     border-radius:14px;
     background:var(--deep);
@@ -133,7 +133,7 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 .er-dialog-head button{min-width:44px}.er-dialog-body .er-rows>div:last-child dd{font-size:20px}
 .er-keypad button{-webkit-tap-highlight-color:transparent}.er-keypad button:active{background:#dceadc}
 .list-heading{margin:15px 0}.list-heading h2{font-size:clamp(22px,6vw,28px)}
-.farmer-tools{display:flex;align-items:center;justify-content:space-between;font-size:14px;color:var(--muted);border-bottom:1px solid var(--rule)}
+.farmer-tools{padding:3px 0;font-size:12px;color:var(--muted)}
 .text-button{color:var(--deep);font-weight:650;border:0;background:transparent}
 .ledger-shell .summary-card {
     margin:0 0 14px;
@@ -187,15 +187,13 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 .column-headings span{background:var(--col);color:var(--ink);font-size:12px;font-weight:650;line-height:21px;border-radius:4px}
 .weigh-board .er-columns>div{container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-items:center;padding:0}
 .weigh-board .er-columns strong{width:max-content;font-size:clamp(24px,7.5vw,27px);line-height:1;font-weight:650;color:#172d21;letter-spacing:-.045em;white-space:nowrap}
-@container(max-width:84px){.wide-total{transform:scaleX(.88)}}
-@container(max-width:66px){.wide-total{transform:scaleX(.78)}}
 .entry-tools{height:auto;min-height:56px}.live-entry{margin-right:auto;display:grid;align-content:center}
 .entry-tools #cursor{font-size:12px;line-height:1.2}.live-entry output{font-size:clamp(30px,8vw,36px);font-weight:750;line-height:1;letter-spacing:.04em;color:var(--deep)}
 
 .weigh-board .er-grid button{padding-inline:4px;container-type:inline-size}
 .weigh-board .er-grid button strong{font-size:clamp(23px,47cqw,26px)}
 .weigh-board .er-columns>div{padding-inline:4px}
-.weigh-board .er-columns strong{font-size:clamp(24px,49cqw,27px)}
+.weigh-board .er-columns strong{font-size:clamp(19px,41cqw,27px);font-variant-numeric:lining-nums tabular-nums}
 .release-version{display:block;color:var(--muted);font-size:13px}
 
 .sheet-list-item {position:relative}
@@ -233,7 +231,7 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 .voice-pad .voice-auto {display:flex;align-items:center}
 .voice-auto input {width:22px;min-height:24px;flex:none}
 
-.ledger-shell .weigh-summary{grid-template-columns:minmax(0,1fr) auto 16px;min-height:46px}
+.ledger-shell .weigh-summary{grid-template-columns:minmax(0,1fr) auto 16px;min-height:44px}
 .weigh-summary>span:nth-child(2){border:0}
 .er-weigh .voice-dock{max-height:min(48dvh,400px);overflow:auto;overscroll-behavior:contain}
 .voice-dock .voice-pad{gap:6px;padding:2px 0}
@@ -249,7 +247,7 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
     .er-weigh .voice-dock{max-height:100%;width:100%}
 }
 
-.er-weigh .voice-dock {height:min(42dvh,310px);max-height:none}
+.er-weigh .voice-dock {height:min(42dvh,292px);max-height:none}
 .voice-dock .voice-pad {grid-template-rows:44px 1.5em 2.6em minmax(36px,auto) auto 44px}
 .voice-dock .voice-tools {display:flex}
 .voice-transcript {height:2.6em;overflow:auto;line-height:1.25}
@@ -265,7 +263,7 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 .voice-dock :is(.voice-submit,.voice-pad form) {grid-row:5}
 .voice-dock .voice-secondary {grid-row:6}
 .ledger-shell .weigh-header {margin-bottom:4px}
-.weigh-summary strong {font-size:clamp(21px,6vw,29px)}
+.weigh-summary strong {font-size:clamp(23px,6.8vw,30px)}
 @media(max-height:450px) and (orientation:landscape){
-    .er-weigh .voice-dock {height:min(92dvh,310px)}
+    .er-weigh .voice-dock {height:min(92dvh,292px)}
 }

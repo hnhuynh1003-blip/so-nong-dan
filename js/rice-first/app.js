@@ -28,7 +28,7 @@ catch (e) {
         groupError = message(e);
     } }
 const btn = (act, label, cls = '', disabled = false, value = '', aria = '') => `<button type="button" data-act="${esc(act)}"${value ? ` data-value="${esc(value)}"` : ''}${cls ? ` class="${esc(cls)}"` : ''}${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
-const releaseVersion='2026.11.30.1';
+const releaseVersion='2026.11.30.2';
 let updateFrozen=false;
 let voiceLocal='unavailable', voiceSession=null;
 const voiceMs=(from,to)=>Number.isFinite(from)&&Number.isFinite(to)?Math.round(to-from)+' ms':'—';
@@ -53,6 +53,11 @@ function fenced(operation) {
     return navigator.locks ? navigator.locks.request('snd-rice-write-'+mode,operation) : operation();
 }
 const kg = (q) => mass(q).replace(/ kg$/, '');
+// Raw bag weights are tenths of a kilogram, so column totals are exact tenths.
+function columnKilograms(grams) {
+    const tenths=BigInt(grams.numerator)/(BigInt(grams.denominator)*100n);
+    return `${tenths/10n}.${tenths%10n}`;
+}
 function sheetRows(p, err=calcError) {
     const rows=[['Số bao',p?.count??'—'],['Tổng gộp',mass(p?.grossGram??null)],['Trừ bì',mass(p?.tareGram??null)],['Sau trừ bì',mass(p?.physicalNetGram??null)],['Đơn giá',p?.priceVndPerKg?integerText(p.priceVndPerKg)+' đ/kg':'—']];
     rows.push(['Thành tiền tính lại',money(p?.amountVnd??null)]);
@@ -188,7 +193,7 @@ function renderList() {
             return `<div class="sheet-list-item">${card}${iconButton('sheet-menu','more','Tùy chọn phiếu '+sh.label,dis(),sh.sheetId)}</div>`;
         });
         let totals;try{totals=groupPreview(groupSnapshot(farmer))}catch{}
-        return `<div class="farmer-tools"><span>Năm ${esc(farmer.year)} · ${cards.length} phiếu</span></div>
+        return `<div class="farmer-tools"><span>Năm ${esc(farmer.year)}</span></div>
             <div class="list-heading"><h2>Phiếu cân</h2>${btn('modal','＋ Tạo phiếu','er-primary',dis(),'sheet-new')}</div>
             ${cards.join('') || '<p class="empty-list">Chưa có phiếu cân.</p>'}${farmerSummary(farmer,totals)}`;
     }
@@ -225,7 +230,7 @@ function renderBoards(scroller, reveal=false) {
             blocks.push(`<section class="weigh-board"><header><h2>Bảng ${n}</h2><strong>${board?esc(mass(board.grossGram)):preview?'0 kg':'—'}</strong></header><div class="column-headings" aria-hidden="true">${[1,2,3,4,5].map(i=>`<span>C${i}</span>`).join('')}</div><div class="er-grid">${boardPositions(n).map(pos=>{
                 const raw=sheet.bag(pos)?.raw, on=pos===sheet.position;
                 return `<button data-act="slot" data-slot="${pos}" data-value="${pos}" aria-label="Bao ${pos}, ${raw?esc(rawWeightDisplay(raw)):'trống'}" aria-pressed="${on}" ${dis()?'disabled':''}><small>${pos}</small><strong>${raw?esc(rawWeightDisplay(raw).replace(' kg','')):'—'}</strong></button>`;
-            }).join('')}</div><div class="er-columns">${[1,2,3,4,5].map(i=>{const col=preview?.columns.find(x=>x.index===String((n-1)*5+i));const total=col?kg(col.grossGram):preview?'0':'—';return `<div role="group" aria-label="Tổng cột ${i}, ki-lô-gam"><strong${total.length>=5?' class="wide-total"':''}>${esc(total)}</strong></div>`}).join('')}</div></section>`);
+            }).join('')}</div><div class="er-columns">${[1,2,3,4,5].map(i=>{const col=preview?.columns.find(x=>x.index===String((n-1)*5+i));const total=col?columnKilograms(col.grossGram):preview?'0.0':'—';return `<div role="group" aria-label="Tổng cột ${i}, ki-lô-gam"><strong>${esc(total)}</strong></div>`}).join('')}</div></section>`);
             if(n%3===0){const page=preview?.pages.find(p=>p.index===String(n/3));blocks.push(`<div class="page-total">Tổng trang ${n/3}<b>${page?esc(mass(page.grossGram)):preview?'0 kg':'—'}</b></div>`)}
         }
         scroller.innerHTML=`<div style="height:${boardOffset(start)}px"></div>${blocks.join('')}<div style="height:${boardOffset(sheet.boards+1)-boardOffset(end+1)}px"></div>`;
@@ -259,8 +264,8 @@ function weighHeader() {
         <div class="weigh-nav">${iconButton('list','back','Danh sách phiếu',busy)}<h1>${esc(sheet.label)}</h1>${iconButton('modal','settings','Cài đặt',busy,'settings')}</div>
         <button type="button" class="weigh-summary" data-act="modal" data-value="review"
             aria-describedby="review-action" ${busy?'disabled':''}>
-            <span><small class="sr-only">Khối lượng cân</small><strong>${p?esc(kg(p.grossGram)):'—'} <em>kg</em></strong></span>
-            <span><small class="sr-only">Số bao</small><strong><span id="bag-count">${p?.count??'—'}</span> <em>bao</em></strong></span>
+            <span><strong>${p?esc(kg(p.grossGram)):'—'} <em>kg</em></strong></span>
+            <span><strong><span id="bag-count">${p?.count??'—'}</span> <em>bao</em></strong></span>
             ${svg('forward')}<span id="review-action" class="sr-only">Mở chi tiết tính toán</span>
         </button>
     </header>`;
@@ -275,7 +280,7 @@ function voiceDock() {
             <div class="voice-tools">${iconButton('voice-retry','mic','Bắt đầu nghe',!readyToListen)}
             ${iconButton('voice-settings','settings','Cài đặt giọng nói',v.saving)}</div></div>
         ${v.settings?`<div class="voice-options">
-            <label><input type="checkbox" id="voice-cloud" ${v.online?'checked':''}> Cho phép trình duyệt gửi âm thanh để nhận dạng trực tuyến</label>
+            <label><input type="checkbox" id="voice-cloud" ${v.online?'checked':''}> Cho phép gửi âm thanh để nhận dạng trực tuyến</label>
             <label class="voice-auto"><input type="checkbox" id="voice-auto" ${v.auto?'checked':''}> Tự nhập khi đủ tin cậy</label>
             ${['downloadable','downloading'].includes(voiceLocal)?btn('voice-install','Tải gói tiếng Việt','',v.installing):''}
             ${voiceTiming(v.lastTiming ?? v.capture?.timing)}
@@ -658,7 +663,7 @@ function listenForBag(source) {
                 }
                 if(!result){session.status='Chưa nghe rõ ba chữ số. Bấm nghe lại.';render();return;}
                 session.candidate=result.raw;
-                session.status='Kiểm tra số vừa nghe';
+                session.status='Xác nhận số cân';
                 if(session.auto && result.trusted) void saveVoiceBag(result.raw);
                 else render();
             },
