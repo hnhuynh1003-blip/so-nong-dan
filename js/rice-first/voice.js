@@ -22,23 +22,53 @@ export async function installLocalVoice() {
     return localVoiceStatus();
 }
 
-export function parseVoice(text) {
-    const normalized = text.normalize('NFC').toLocaleLowerCase('vi').trim().replace(/[.!?]$/u, '');
-    const decimal = normalized.match(/^([0-9]{2})[,.]([0-9])(?:\s*(?:kg|ki lô gam))?$/u);
-    const raw = decimal ? decimal[1]+decimal[2] : /^[0-9]{3}$/.test(normalized) ? normalized :
-        normalized.split(/(?:\s+|[,;]\s*)/u).map(word => digits.get(word) ?? (/^[0-9]$/.test(word) ? word : '?')).join('');
-    return /^[0-9]{3}$/.test(raw) && raw !== '000' ? raw : null;
+function readTranscript(text) {
+    const normalized = text.normalize('NFC').toLocaleLowerCase('vi').trim();
+    const tokens = normalized.match(/[+-]?[0-9]+(?:[.,][0-9]+)*|[\p{L}\p{M}]+|[^\s]/gu) ?? [];
+    const candidates = [];
+    let run = [];
+    function flush() {
+        if (!run.length) return;
+        const raw = run.join('');
+        candidates.push(raw.length === 3 && raw !== '000' ? raw : null);
+        run = [];
+    }
+    for (const token of tokens) {
+        const digit = digits.get(token) ?? (/^[0-9]$/.test(token) ? token : null);
+        if (digit !== null) {
+            run.push(digit);
+            continue;
+        }
+        flush();
+        const decimal = token.match(/^([0-9]{2})[,.]([0-9])$/);
+        if (decimal) candidates.push(decimal[1]+decimal[2]);
+        else if (/^[0-9]{3}$/.test(token)) candidates.push(token === '000' ? null : token);
+        else if (/^[+-]?[0-9]/.test(token)) candidates.push(null);
+    }
+    flush();
+    const valid = candidates.filter(Boolean);
+    return { raw:candidates.length === 1 ? valid[0] ?? null : null,
+        ambiguous:candidates.length > 1 && valid.length > 0 };
 }
 
-export function voiceCandidate(result) {
-    const alternatives = Array.from(result);
-    const best = alternatives[0];
-    const raw = parseVoice(best?.transcript ?? '');
-    if (!raw) return null;
-    const confidence = best.confidence;
-    // A browser score is a filter, not a measured probability of a correct bag.
-    const trusted = Number.isFinite(confidence) && confidence >= 0.99 && confidence <= 1 &&
-        alternatives.length > 1 && alternatives.every(item => parseVoice(item.transcript) === raw);
+export function parseVoice(text) {
+    return readTranscript(text).raw;
+}
+
+function recognitionCandidate(results) {
+    const heard = results.map(result => readTranscript(result[0]?.transcript ?? ''));
+    const valid = heard.filter(item => item.raw);
+    if (heard.some(item => item.ambiguous) || valid.length > 1) return { ambiguous:true };
+    if (valid.length !== 1) return null;
+    const raw = valid[0].raw;
+    const alternatives = Array.from(results.find((_, i) => heard[i].raw === raw));
+    const conflicting = alternatives.slice(1).map(item => readTranscript(item.transcript));
+    if (conflicting.some(item => item.ambiguous || (item.raw && item.raw !== raw))) return { ambiguous:true };
+    const confidence = alternatives[0].confidence;
+    const plain = /^(?:[0-9]{3}|[0-9]{2}[,.][0-9]|(?:[\p{L}\p{M}]+|[0-9])(?:\s+(?:[\p{L}\p{M}]+|[0-9])){2})[.!?]?$/u;
+    const trusted = results.length === 1 && Number.isFinite(confidence) && confidence >= 0.99 &&
+        confidence <= 1 && alternatives.length > 1 &&
+        alternatives.every(item => plain.test(item.transcript.trim()) && parseVoice(item.transcript) === raw);
     return { raw, trusted };
 }
 
@@ -52,6 +82,10 @@ export function listen(local, { onResult, onStatus, onTranscript, onError }) {
     mic.continuous = false;
     mic.interimResults = true;
     mic.maxAlternatives = 3;
+    // A soft hint only. Unsupported browsers continue without it.
+    if (local && 'phrases' in mic && typeof window.SpeechRecognitionPhrase === 'function') {
+        try { mic.phrases = [...digits.keys()].map(word => new window.SpeechRecognitionPhrase(word, 1)); } catch {}
+    }
     let ended = false;
     function stop() {
         if (ended) return;
@@ -72,14 +106,17 @@ export function listen(local, { onResult, onStatus, onTranscript, onError }) {
         if (ended) return;
         const results = Array.from(event.results);
         const transcript = results.map(item => item[0]?.transcript ?? '').join(' ');
-        onTranscript(transcript);
-        if (results.length && results.every(item => item.isFinal)) {
-            const candidate = results.length === 1 ? voiceCandidate(results[0]) : null;
-            const raw = parseVoice(transcript);
-            finish(onResult, candidate ?? (raw ? { raw, trusted:false } : null));
-        }
+        const candidate = recognitionCandidate(results);
+        onTranscript(transcript, candidate?.raw ?? null);
+        if (results.length && results.every(item => item.isFinal))
+            finish(onResult, candidate);
     };
-    mic.onerror = event => finish(onError, event.error);
+    mic.onerror = event => {
+        if (event.error === 'phrases-not-supported' && mic.phrases?.length) {
+            try { mic.phrases = []; mic.start(); return; } catch {}
+        }
+        finish(onError, event.error);
+    };
     mic.onend = () => finish(onError, 'no-speech');
     try { mic.start(); } catch (error) { stop(); throw error; }
     return stop;

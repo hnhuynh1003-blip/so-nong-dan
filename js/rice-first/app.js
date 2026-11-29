@@ -4,7 +4,7 @@ import { groupSnapshot, applyTerms, rawWeightDisplay, errorCode, mass, money, in
 import { riceSheetPreview as sheetPreview, riceGroupPreview as groupPreview } from './calculation.js';
 import { convertMass } from '../modules/shared/exact-arithmetic/index.js';
 import { LocalStore, newIds, jsonClone, materialize } from './store.js';
-import { voiceSupported, localVoiceStatus, installLocalVoice, listen, parseVoice, armSound, savedSound } from './voice.js';
+import { voiceSupported, localVoiceStatus, installLocalVoice, listen, armSound, savedSound } from './voice.js';
 const root = document.getElementById('app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const icon = '<svg class="leaf" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 26C5 10 15 5 27 5c0 13-5 21-18 21M4 30 20 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -28,7 +28,7 @@ catch (e) {
         groupError = message(e);
     } }
 const btn = (act, label, cls = '', disabled = false, value = '', aria = '') => `<button type="button" data-act="${esc(act)}"${value ? ` data-value="${esc(value)}"` : ''}${cls ? ` class="${esc(cls)}"` : ''}${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
-const releaseVersion='2026.11.29.14';
+const releaseVersion='2026.11.29.15';
 let updateFrozen=false;
 let voiceLocal='unavailable', voiceSession=null;
 const voiceErrors={
@@ -279,7 +279,7 @@ function voiceDock() {
         ${v.editing?`<form data-form="voice-number"><label>Ba chữ số<input name="raw" inputmode="numeric" maxlength="3" pattern="[0-9]{3}" required value="${esc(v.edited ?? v.candidate)}"></label><button class="er-primary">Nhập</button></form>`:
             btn('voice-confirm','Nhập','er-primary voice-submit',!canConfirm)}
         <div class="voice-actions voice-secondary">
-            ${btn('voice-edit','Sửa số','',!canConfirm)}${btn('voice-stop','Dừng','',v.saving||(!v.stop&&!v.candidate))}
+            ${btn('voice-edit','Sửa số','',!(canConfirm || (v.ambiguous && !v.paused && !dis())))}${btn('voice-stop','Dừng','',v.saving||(!v.stop&&!v.candidate))}
             ${btn('voice-keyboard','Bàn phím','',v.saving)}
         </div>
     </div></section>`;
@@ -603,6 +603,7 @@ function listenForBag(source) {
     session.edited=null;
     session.transcript='';
     session.interim=null;
+    session.ambiguous=false;
     session.audioStarted=false;
     session.status='Đang mở mic…';
     const capture={sheetId:sheet.sheetId,revision:sheet.revisionId,position:sheet.position};
@@ -611,11 +612,11 @@ function listenForBag(source) {
     try {
         session.stop=listen(source==='local',{
             onStatus:status=>{if(isCurrent()){session.status=status;session.audioStarted=true;render()}},
-            onTranscript:transcript=>{if(isCurrent()){
+            onTranscript:(transcript, raw)=>{if(isCurrent()){
                 session.transcript=transcript;
                 const output=root.querySelector('.voice-transcript');
                 if(output){output.textContent=transcript||'—';output.title=transcript;}
-                session.interim=parseVoice(transcript);
+                session.interim=raw;
                 const weight=root.querySelector('.voice-weight');
                 if(weight)weight.textContent=session.interim?rawWeightDisplay(session.interim):buffer?buffer.padEnd(3,'·'):'—';
             }},
@@ -624,6 +625,11 @@ function listenForBag(source) {
                 session.stop=null;
                 session.interim=null;
                 if(!foreground() || dis()) {pauseVoice('Mic tạm dừng. Bấm nghe lại để tiếp tục.');return;}
+                if(result?.ambiguous){
+                    session.ambiguous=true;
+                    session.status='Nhiều cách hiểu. Sửa số để xác nhận hoặc nghe lại.';
+                    render();return;
+                }
                 if(!result){session.status='Chưa nghe rõ ba chữ số. Bấm nghe lại.';render();return;}
                 session.candidate=result.raw;
                 session.status='Kiểm tra số vừa nghe';
@@ -653,7 +659,7 @@ function listenForBag(source) {
 async function saveVoiceBag(raw) {
     const session=voiceSession;
     const capture=session?.capture;
-    if(!capture || session.saving || session.paused || dis() || !foreground() || !session.candidate) return;
+    if(!capture || session.saving || session.paused || dis() || !foreground() || (!session.candidate && !(session.ambiguous && session.editing))) return;
     if(!validRaw(raw)){session.status='Nhập đúng ba chữ số, khác 000.';render();return;}
     if(sheet?.sheetId!==capture.sheetId || sheet.revisionId!==capture.revision ||
         sheet.position!==capture.position || sheet.bag(sheet.position)){
@@ -798,7 +804,7 @@ async function action(a, v) { if (busy || updateFrozen || document.hidden)
         render();break;
     }
     case 'voice-edit':
-        if(voiceSession?.candidate){voiceSession.editing=true;render();root.querySelector('[name=raw]')?.select()}
+        if(voiceSession?.candidate || voiceSession?.ambiguous){voiceSession.editing=true;render();root.querySelector('[name=raw]')?.select()}
         break;
     case 'voice-confirm':
         await saveVoiceBag(voiceSession?.candidate);

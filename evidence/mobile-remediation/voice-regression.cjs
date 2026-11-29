@@ -23,6 +23,10 @@ const speak = (page, transcripts) => page.evaluate(alts=>window.deliver(alts),tr
     assert.equal(voice.parseVoice('ba năm bảy'),'357');
     assert.equal(voice.parseVoice('tám chín bốn'),'894');
     for(const bad of ['bốn sáu','bốn sáu hai một','bốn sáu hai bảy tám chín','000','46,22','bốn ô hai']) assert.equal(voice.parseVoice(bad),null);
+    for (const spoken of ['cân bao này bốn sáu hai ký nhé','tiếng máy 46,2 kg đây','nông hộ nói, bốn sáu hai!'])
+        assert.equal(voice.parseVoice(spoken),'462');
+    for (const spoken of ['bốn sáu tiếng máy hai','bốn sáu. hai','462 rồi 463','bốn sáu hai và bảy','1462','-46,2'])
+        assert.equal(voice.parseVoice(spoken),null);
     await new Promise(r=>server.listen(0,'127.0.0.1',r));
     const browser=await chromium.launch({channel:'chromium'});
     try {
@@ -92,16 +96,31 @@ const speak = (page, transcripts) => page.evaluate(alts=>window.deliver(alts),tr
         await click(page,'voice-settings');
         await page.locator('#voice-auto').check();
         await click(page,'voice-settings');
+        await page.evaluate(()=>{
+            const result = text => Object.assign([{transcript:text,confidence:.999}],{isFinal:true});
+            window.mic.onresult({results:[result('bốn sáu'),result('hai')],resultIndex:1});
+        });
+        assert.equal(await locator(page,'voice-confirm').isEnabled(),false);
+        await click(page,'voice-retry');
         await speak(page,[['462',0.999],['463',0.99]]);
-        assert.equal(await locator(page,'voice-confirm').isEnabled(),true);
+        assert.match(await page.locator('.voice-status').innerText(),/Nhiều cách hiểu/);
+        assert.equal(await locator(page,'voice-confirm').isEnabled(),false);
         await waitCount(page,2);
-        await click(page,'voice-confirm');
+        await click(page,'voice-edit');
+        assert.equal(await page.locator('[name=raw]').inputValue(),'');
+        await page.locator('[name=raw]').fill('462');
+        await page.locator('form[data-form=voice-number] button').click();
         await waitCount(page,3);
         await speak(page,[['bốn sáu',0.999],['462',0.998]]);
         assert.equal(await locator(page,'voice-confirm').isEnabled(),false);
         assert.equal(await page.locator('.voice-transcript').innerText(),'bốn sáu');
         await click(page,'voice-retry');
-        for(let n=4;n<=5;n++){
+        await speak(page,[['tiếng máy rồi cân bốn sáu hai nhé',0.999],['462',0.995]]);
+        await waitCount(page,3);
+        assert.equal(await locator(page,'voice-confirm').isEnabled(),true);
+        await click(page,'voice-confirm');
+        await waitCount(page,4);
+        for(let n=5;n<=5;n++){
             await speak(page,first);
             await waitCount(page,n);
         }
