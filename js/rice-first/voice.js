@@ -41,7 +41,7 @@ export function voiceCandidate(result) {
     return { raw, trusted };
 }
 
-export function listen(local, { onResult, onStatus, onError }) {
+export function listen(local, { onResult, onStatus, onTranscript, onError }) {
     const C = constructor();
     if (!C) throw Error('Trình duyệt chưa hỗ trợ nhận dạng giọng nói.');
     const mic = new C();
@@ -49,14 +49,14 @@ export function listen(local, { onResult, onStatus, onError }) {
     if ('processLocally' in mic) mic.processLocally = local;
     if (local && mic.processLocally !== true) throw Error('Không thể bật nhận dạng tại chỗ.');
     mic.continuous = false;
-    mic.interimResults = false;
+    mic.interimResults = true;
     mic.maxAlternatives = 3;
     let ended = false;
     function stop() {
         if (ended) return;
         ended = true;
         clearTimeout(timer);
-        mic.onstart = mic.onaudiostart = mic.onend = mic.onerror = mic.onresult = null;
+        mic.onstart = mic.onaudiostart = mic.onspeechend = mic.onaudioend = mic.onend = mic.onerror = mic.onresult = null;
         try { mic.abort(); } catch {}
     }
     function finish(callback, value) {
@@ -65,9 +65,13 @@ export function listen(local, { onResult, onStatus, onError }) {
         callback(value);
     }
     const timer = setTimeout(() => finish(onError, 'no-speech'), 15000);
-    mic.onaudiostart = () => { if (!ended) onStatus(); };
+    mic.onaudiostart = () => { if (!ended) onStatus('Mic đang nghe'); };
+    mic.onspeechend = mic.onaudioend = () => { if (!ended) onStatus('Đang xử lý…'); };
     mic.onresult = event => {
-        const results = Array.from(event.results).slice(event.resultIndex ?? 0).filter(item => item.isFinal);
+        if (ended) return;
+        const changed = Array.from(event.results).slice(event.resultIndex ?? 0);
+        onTranscript(changed.map(item => item[0]?.transcript ?? '').join(' '));
+        const results = changed.filter(item => item.isFinal);
         if (results.length) finish(onResult, results.length === 1 ? voiceCandidate(results[0]) : null);
     };
     mic.onerror = event => finish(onError, event.error);

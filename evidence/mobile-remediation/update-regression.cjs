@@ -36,7 +36,8 @@ const server=http.createServer((req,res)=>{try{
  assert.ok(await b.evaluate(async()=>!!(await navigator.serviceWorker.ready).waiting));
  await b.evaluate(()=>{const r=[{transcript:'441'}];r.isFinal=true;window.recognition.onresult({results:[r]})});
  await b.locator('[data-act=voice-confirm]').waitFor();await b.waitForTimeout(2700);assert.ok(await b.evaluate(async()=>!!(await navigator.serviceWorker.ready).waiting));await b.evaluate(() => {
-     document.querySelector('[data-act=close]').click();
+     document.querySelector('[data-act=voice-keyboard]').click();
+     window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
      document.querySelector('[data-act=key][data-value="4"]').click();
  });
  await number(b,'4');await b.waitForTimeout(2700);assert.equal(await b.locator('#live-entry').innerText(),'44·');console.log('PASS update deferred for voice and confirmation and pending digits');

@@ -232,3 +232,19 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 .voice-actions button {flex:1}
 .voice-pad .voice-auto {display:flex;align-items:center}
 .voice-auto input {width:22px;min-height:24px;flex:none}
+
+.ledger-shell .weigh-summary{grid-template-columns:minmax(0,1fr) auto 16px;min-height:46px}
+.weigh-summary>span:nth-child(2){border:0}
+.er-weigh .voice-dock{max-height:min(48dvh,400px);overflow:auto;overscroll-behavior:contain}
+.voice-dock .voice-pad{gap:6px;padding:2px 0}
+.voice-top{display:flex;align-items:center;justify-content:space-between}
+.voice-dock .voice-status,.voice-transcript,.voice-dock .voice-weight{text-align:center}
+.voice-transcript{min-height:1.2em;color:var(--muted);overflow-wrap:anywhere}
+.voice-dock .voice-weight{padding:3px;font-size:clamp(28px,8vw,42px);background:transparent}
+.voice-dock .voice-submit{width:100%;min-height:48px}
+.voice-secondary button{background:transparent;border:0;font-size:13px}
+.voice-dock form{display:flex;gap:8px;align-items:end}
+.voice-dock input[name=raw]{width:90px;display:block}
+@media(max-height:450px) and (orientation:landscape){
+    .er-weigh .voice-dock{max-height:100%;width:100%}
+}
