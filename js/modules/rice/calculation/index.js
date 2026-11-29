@@ -120,7 +120,9 @@ function stats(a) { return { count: a.count.numerator, grossGram: a.gross }; }
 function buckets(m) { return Array.from(m, ([index, a]) => ({ index, ...stats(a) })); }
 function sheet(s, bagIds, batchIds) {
     let ratio = null, price = null;
-    if (s.tare !== null) {
+    const noTare = s.tare?.method === 'none' && s.tare.scope === 'sheet';
+    if (noTare) rec(s.tare, ['method', 'scope']);
+    else if (s.tare !== null) {
         const t = rec(s.tare, ['method', 'scope', 'bagsPerKg']);
         requireProfile(t.method, 'proportional');
         requireProfile(t.scope, 'sheet');
@@ -171,8 +173,8 @@ function sheet(s, bagIds, batchIds) {
     let completeness = 'EMPTY';
     if (compare(total.count, ZERO) > 0) {
         completeness = 'MISSING_TARE';
-        if (ratio !== null) {
-            tareGram = divide(multiply(KG, total.count), ratio);
+        if (ratio !== null || noTare) {
+            tareGram = noTare ? ZERO : divide(multiply(KG, total.count), ratio);
             if (compare(tareGram, total.gross) > 0)
                 fail('EXCESS_TARE', 'Tare exceeds gross');
             physicalNetGram = subtract(total.gross, tareGram);

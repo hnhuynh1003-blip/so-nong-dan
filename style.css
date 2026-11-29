@@ -6,3 +6,36 @@
 @media(max-width:650px){.er-weigh .er-main{padding-top:6px}.er-weigh .er-header{min-height:48px;padding-bottom:4px}.er-weigh .er-session{margin:2px 0 4px;font-size:11px}.er-context{margin:4px 0}.er-totals{padding:8px 6px}.er-workspace{margin-top:5px;gap:5px}.er-pages{margin-bottom:2px}.er-tabs{margin-bottom:4px}.er-grid{gap:4px}.er-columns{margin:3px 0 4px}.er-buffer{min-height:52px;margin-bottom:4px}.er-keypad{gap:4px}.er-keypad button{min-height:48px}.er-actions{margin:5px 0}.er-review{margin-top:8px}}
 
 button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(max-width:650px){.er-workspace{display:flex;flex-direction:column}.er-workspace>div:nth-child(2){order:-1}.er-keypad .digit{font-size:24px}.er-keypad button{min-height:50px}.er-context select{font-size:16px}}
+.ledger-shell.er-app{display:block;max-width:1100px;margin:auto}
+.ledger-shell .er-main{padding:12px clamp(12px,3vw,32px) calc(20px + var(--dock-height,0px));min-width:0}
+.ledger-shell .er-header h1{font-size:clamp(20px,4vw,28px)}
+.sheet-group{background:white;border:1px solid var(--border);border-radius:8px;margin:14px 0;padding:0 14px 8px}
+.sheet-group h3{display:flex;align-items:center;gap:10px}
+.sheet-group .er-list-item{font-size:18px;font-weight:650}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{background:var(--selected)}
+.entry-dock[hidden]{display:none}
+.er-grid button{background:var(--col);color:#17291e}
+.er-grid button:nth-child(-n+5),.er-columns>div:nth-child(1){--col:#e7f0df;--sum:#c8ddba}
+.er-grid button:nth-child(n+6):nth-child(-n+10),.er-columns>div:nth-child(2){--col:#e4eef4;--sum:#c1dbe8}
+.er-grid button:nth-child(n+11):nth-child(-n+15),.er-columns>div:nth-child(3){--col:#faf0d8;--sum:#eddaa7}
+.er-grid button:nth-child(n+16):nth-child(-n+20),.er-columns>div:nth-child(4){--col:#f5e7df;--sum:#e7c9b9}
+.er-grid button:nth-child(n+21),.er-columns>div:nth-child(5){--col:#eee8f4;--sum:#d9c9e6}
+.er-columns>div{background:var(--sum);border-radius:5px;padding:5px 0}
+.er-grid button[aria-pressed=true]{background:#205b40;color:white;outline:3px solid #123d29;outline-offset:-3px}
+.er-grid button[aria-pressed=true] small{color:white}
+.er-grid button strong{font-size:clamp(20px,5vw,26px)}.er-keypad .digit{font-size:24px}
+.er-pages button,.er-tabs button{min-height:48px;min-width:44px}
+.er-review{background:white;padding:12px;border-radius:8px}.er-rows dd{font-size:20px;color:#173927;font-weight:700}
+.er-rows>div:last-of-type dd{font-size:25px}.er-workspace>div{min-width:0}
+@media(max-width:1000px), (pointer:coarse) and (max-width:1366px){
+.ledger-shell .er-workspace{display:block}
+.entry-dock{position:fixed;z-index:6;bottom:0;left:0;right:0;background:#fafbf6;border-top:2px solid #95ad96;padding:5px max(8px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));box-shadow:0 -3px 12px #182f2118}
+.entry-dock .er-buffer{min-height:44px;margin:0 0 4px;gap:5px}.entry-dock .er-buffer button{padding:4px 7px}
+.er-grid button{scroll-margin-bottom:calc(var(--dock-height,0px) + 6px);scroll-margin-top:5px}
+.er-keypad button{min-height:44px}.er-buffer small{font-size:12px}
+}
+@media(max-height:450px) and (orientation:landscape) and (max-width:1000px){
+.entry-dock{left:auto;width:46%;top:0;overflow:auto}
+.ledger-shell.er-weigh:has(.entry-dock:not([hidden])) .er-main{margin-right:46%;padding-bottom:16px}
+.er-grid button{scroll-margin-bottom:6px}
+}

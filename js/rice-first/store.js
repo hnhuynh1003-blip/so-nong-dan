@@ -109,7 +109,7 @@ function exactKeys(x, keys) { if (!obj(x) || Object.keys(x).length !== keys.leng
 function checkBag(b) { if (b === null)
     return; exactKeys(b, ['bagId', 'raw']); const z = b; if (!ident(z.bagId) || typeof z.raw !== 'string' || !validRaw(z.raw))
     fail('BAD_BAG'); }
-function checkTerms(t) { exactKeys(t, ['hasTare', 'tareKgText', 'agreedBagCountText', 'priceText']); const z = t; if (typeof z.hasTare !== 'boolean' || ['tareKgText', 'agreedBagCountText', 'priceText'].some(k => typeof z[k] !== 'string' || z[k].length > 13))
+function checkTerms(t) { if (t?.noTare !== undefined && (t.noTare !== true || t.hasTare !== false)) fail('BAD_TERMS'); exactKeys(t, [...(t?.noTare ? ['noTare'] : []), 'hasTare', 'tareKgText', 'agreedBagCountText', 'priceText']); const z = t; if (typeof z.hasTare !== 'boolean' || ['tareKgText', 'agreedBagCountText', 'priceText'].some(k => typeof z[k] !== 'string' || z[k].length > 13))
     fail('BAD_TERMS'); }
 function validate(s, engine = true) {
     exactKeys(s, ['ledger', 'route', 'groupId', 'sheetId', 'lastCreation']);

@@ -27,47 +27,75 @@ catch (e) {
 const btn = (act, label, cls = '', disabled = false, value = '', aria = '') => `<button type="button" data-act="${esc(act)}"${value ? ` data-value="${esc(value)}"` : ''}${cls ? ` class="${esc(cls)}"` : ''}${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
 const dis = () => busy || !writable;
 const kg = (q) => mass(q).replace(/ kg$/, '');
-function sheetRows(p, detail = false, err = calcError) { const rows = [['Số bao', p?.count ?? '—'], ['Tổng gộp', mass(p?.grossGram ?? null)], ['Trừ bì', mass(p?.tareGram ?? null)], ['Sau bì (chính xác)', mass(p?.physicalNetGram ?? null)], ['KL tính tiền', mass(p?.settlementGram ?? null)], ['Đơn giá', p?.priceVndPerKg ? integerText(p.priceVndPerKg) + ' đ/kg' : '—'], ['Thành tiền', money(p?.amountVnd ?? null)]]; if (detail)
-    rows.push(['Sai số làm tròn', mass(p?.residualGram ?? null)]); return `<dl class="er-rows">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl><p class="${err ? 'er-error' : 'er-warning'}">${esc(err || (!p ? 'Chưa tính được' : p.completeness === 'EMPTY' ? 'Chưa có bao' : p.completeness === 'MISSING_TARE' ? 'Chưa có tỷ lệ bì' : p.completeness === 'MISSING_PRICE' ? 'Chưa có đơn giá' : 'Đã đủ bì và đơn giá'))}</p>`; }
+function sheetRows(p, detail = false, err = calcError) { const rows = [['Số bao', p?.count ?? '—'], ['Tổng gộp', mass(p?.grossGram ?? null)], ['Trừ bì', mass(p?.tareGram ?? null)], ['Sau trừ bì', mass(p?.physicalNetGram ?? null)], ['KL tính tiền', mass(p?.settlementGram ?? null)], ['Đơn giá', p?.priceVndPerKg ? integerText(p.priceVndPerKg) + ' đ/kg' : '—'], ['Thành tiền', money(p?.amountVnd ?? null)]]; if (detail)
+    rows.push(['Sai số làm tròn', mass(p?.residualGram ?? null)]); return `<dl class="er-rows">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl><p class="${err ? 'er-error' : 'er-warning'}">${esc(err || (!p ? 'Chưa tính được' : p.completeness === 'EMPTY' ? 'Chưa có bao' : p.completeness === 'MISSING_TARE' ? 'Chưa có tỷ lệ bì' : p.completeness === 'MISSING_PRICE' ? 'Chưa có đơn giá' : ''))}</p>`; }
 function groupRows() { const p = groupResult; if (!p)
-    return `<p class="er-error">${esc(groupError || 'Chưa tính được nhóm')}</p>`; const a = p.coverage.amountVnd; return `<dl class="er-rows"><div><dt>Số phiếu</dt><dd>${p.sheets.length}</dd></div><div><dt>Số bao</dt><dd>${p.count}</dd></div><div><dt>Tổng gộp</dt><dd>${esc(mass(p.grossGram))}</dd></div><div><dt>Thành tiền · nhóm${a.completeness === 'PARTIAL' ? `<small>Đã tính ${a.knownSheetCount} phiếu: ${esc(money(a.knownSubtotal))} · Thiếu ${a.missingSheetCount}</small>` : ''}</dt><dd>${esc(money(a.completeValue))}</dd></div>${['tareGram', 'physicalNetGram', 'settlementGram'].map((k, i) => { const a = p.coverage[k]; return `<div><dt>${['Trừ bì', 'Sau bì (chính xác)', 'KL tính tiền'][i]}${a.completeness === 'PARTIAL' ? `<small>Đã tính ${a.knownSheetCount} phiếu: ${esc(mass(a.knownSubtotal))} · Thiếu ${a.missingSheetCount}</small>` : ''}</dt><dd>${esc(mass(a.completeValue))}</dd></div>`; }).join('')}</dl>`; }
-function sheetList() { return selected?.sheets.map(s => `<button class="er-list-item" data-act="sheet" data-value="${esc(s.sheetId)}"${dis() ? ' disabled' : ''}><strong>${esc(s.label)}</strong><small>${s.content().slots.filter(x => x.bag).length} bao · ${s.terms.priceText ? esc(integerText(s.terms.priceText) + ' đ/kg') : 'Chưa có đơn giá'}</small></button>`).join('') ?? ''; }
-function groups() { return ledger.groups.map(g => `<button class="er-list-item" data-act="group" data-value="${esc(g.groupId)}"${dis() ? ' disabled' : ''}><strong>${esc(g.label)}</strong><small>${esc(g.year)} · ${g.sheets.length} phiếu</small></button>`).join('') || '<p class="er-muted">Chưa có nhóm.</p>'; }
-function nav() { return `<nav class="er-nav rice-nav" aria-label="Điều hướng">${btn('nav', '⌂  Trang chủ', '', dis(), 'home')}${btn('nav', 'Cân lúa', '', dis(), 'groups')}${btn('nav', 'Dữ liệu', '', dis(), 'data')}</nav>`; }
+    return `<p class="er-error">${esc(groupError || 'Chưa tính được nhóm')}</p>`; const a = p.coverage.amountVnd; return `<dl class="er-rows"><div><dt>Số phiếu</dt><dd>${p.sheets.length}</dd></div><div><dt>Số bao</dt><dd>${p.count}</dd></div><div><dt>Tổng gộp</dt><dd>${esc(mass(p.grossGram))}</dd></div><div><dt>Thành tiền · nhóm${a.completeness === 'PARTIAL' ? `<small>Đã tính ${a.knownSheetCount} phiếu: ${esc(money(a.knownSubtotal))} · Thiếu ${a.missingSheetCount}</small>` : ''}</dt><dd>${esc(money(a.completeValue))}</dd></div>${['tareGram', 'physicalNetGram', 'settlementGram'].map((k, i) => { const a = p.coverage[k]; return `<div><dt>${['Trừ bì', 'Sau trừ bì', 'KL tính tiền'][i]}${a.completeness === 'PARTIAL' ? `<small>Đã tính ${a.knownSheetCount} phiếu: ${esc(mass(a.knownSubtotal))} · Thiếu ${a.missingSheetCount}</small>` : ''}</dt><dd>${esc(mass(a.completeValue))}</dd></div>`; }).join('')}</dl>`; }
+let listOpen = true, keyboardOpen = true, focusCell = false;
+function preference(key, fallback) {
+    try { return JSON.parse(localStorage.getItem('snd-ui-' + key)) ?? fallback; } catch { return fallback; }
+}
+function remember(key, value) {
+    try { localStorage.setItem('snd-ui-' + key, JSON.stringify(value)); } catch {}
+}
+soundOn = preference('sound', true);
+function termsForm(t = {}) {
+    const choice = formDraft.choice ?? (t.noTare ? 'none' : t.hasTare ? 'custom' : '');
+    const prices = preference('prices', ['7000','7350','7500']);
+    const recent = preference('recent-price', '');
+    return field('priceText','Đơn giá (đ/kg)',formDraft.priceText ?? t.priceText ?? '',12,'numeric') +
+        '<div class="chips">' + [...new Set([recent,...prices].filter(Boolean))].map(n=>btn('price',(n===recent?'Gần nhất · ':'')+integerText(n),'',false,n)).join('') + '</div>' +
+        '<label>Trừ bì<select name="choice" id="tare-choice">' +
+        [['','Chưa xác định'],['none','Không trừ bì'],['10','10 bao / 1 kg'],['20','20 bao / 1 kg'],['custom','Tỷ lệ khác']].map(([v,n])=>`<option value="${v}" ${v===choice?'selected':''}>${n}</option>`).join('') +
+        '</select></label><div id="tare-fields" '+(choice==='custom'?'':'hidden')+'>'+field('agreedBagCountText','Số bao',formDraft.agreedBagCountText ?? t.agreedBagCountText ?? '',12,'numeric')+field('tareKgText','Khối lượng bì (kg)',formDraft.tareKgText ?? t.tareKgText ?? '',13,'decimal')+'</div>';
+}
+function readTerms(d) {
+    const preset = ['10','20'].includes(d.choice);
+    return {hasTare:preset || d.choice==='custom', ...(d.choice==='none'?{noTare:true}:{}),
+        agreedBagCountText:preset?d.choice:d.choice==='custom'?d.agreedBagCountText:'',
+        tareKgText:preset?'1':d.choice==='custom'?d.tareKgText:'', priceText:d.priceText.trim()};
+}
+function renderList() {
+    return '<div class="er-section-head"><h2>Phiếu cân lúa</h2>'+btn('modal','＋ Tạo phiếu','er-primary',dis(),'sheet-new')+'</div>'+
+        (ledger.groups.map(g=>`<section class="sheet-group"><h3>${esc(g.label)} <small>${esc(g.year)}</small></h3>${g.sheets.map(sh=>`<button type="button" data-act="open-sheet" data-value="${esc(sh.sheetId)}" class="er-list-item" ${dis()?'disabled':''}>${esc(sh.label)}<small>${sh.content().slots.filter(slot=>slot.bag).length} bao</small></button>`).join('') || '<p>Chưa có phiếu</p>'}</section>`).join('') || '<p>Chưa có phiếu cân.</p>');
+}
 function weigh() { if (!sheet || !selected)
-    return ''; const s = sheet, l = layout(s.position), p = preview; return `<section><div class="er-context"><div><strong>${esc(selected.label)}</strong><small>${esc(selected.year)} · ${esc(mode === 'practice' ? 'Tập cân' : 'Sổ cân')}</small></div><select aria-label="Chọn phiếu" id="sheet-select" ${dis() ? 'disabled' : ''}>${selected.sheets.map(sh => `<option value="${esc(sh.sheetId)}" ${sh.sheetId === s.sheetId ? 'selected' : ''}>${esc(sh.label)}</option>`).join('')}</select></div><div class="er-totals"><div><small>Số bao · phiếu</small><strong id="bag-count">${p?.count ?? '—'}</strong></div><div><small>Gộp · phiếu (kg)</small><strong>${p ? esc(kg(p.grossGram)) : '—'}</strong></div><div><small>Gộp · bảng (kg)</small><strong>${p ? esc(kg(p.boards.find(b => b.index === String(l.board))?.grossGram ?? { numerator: '0', denominator: '1' })) : '—'}</strong></div></div><div class="er-workspace"><div><div class="er-pages">${btn('page', '‹', '', dis() || l.page === 1, String((l.page - 2) * 3 + 1), 'Trang trước')}${btn('modal', `Trang ${l.page}/${Math.ceil(s.boards / 3)}`, '', dis(), 'jump')}${btn('page', '›', '', dis() || l.page >= Math.ceil(s.boards / 3), String(l.page * 3 + 1), 'Trang sau')}<span>3 bảng/trang</span>${btn('board-add', '＋ Bảng', '', dis())}</div><div class="er-tabs">${[0, 1, 2].map(i => { const b = (l.page - 1) * 3 + i + 1; return `<button data-act="page" data-value="${b}" ${dis() || b > s.boards ? 'disabled' : ''} ${l.board === b ? 'aria-current="true"' : ''}><strong>Bảng ${b}</strong><small>${b > s.boards ? 'Chưa tạo' : `${p?.boards.find(x => x.index === String(b))?.count ?? (p ? '0' : '—')}/25 bao`}</small></button>`; }).join('')}</div><div class="er-grid" aria-label="Bảng cân theo cột">${boardPositions(l.board).map(pos => { const bag = s.bag(pos), trace = p?.slots.find(t => t.position === String(pos)); const v = trace?.bag ? kg(trace.bag.grossGram) : bag ? rawWeightDisplay(bag.raw).replace(' kg', '') : '—'; return `<button type="button" data-act="slot" data-value="${pos}" data-slot="${pos}" aria-label="Bao ${pos}, ${bag ? esc(rawWeightDisplay(bag.raw)) : 'chưa nhập'}" aria-pressed="${s.position === pos}" ${dis() ? 'disabled' : ''}><small>${pos}</small><strong>${esc(v)}</strong></button>`; }).join('')}</div><div class="er-columns">${[0, 1, 2, 3, 4].map(i => { const b = p?.columns.find(x => x.index === String((l.board - 1) * 5 + i + 1)); return `<div><small>Cột ${i + 1}</small><strong>${b ? esc(kg(b.grossGram)) : '—'}</strong></div>`; }).join('')}</div></div><div><div class="er-buffer"><div><small id="cursor">Bao ${s.position}${s.bag(s.position) ? ` · Sửa ${esc(rawWeightDisplay(s.bag(s.position).raw))}` : ''}</small><strong aria-label="Số đang nhập">${esc(buffer.padEnd(3, '–'))}</strong></div><div><strong class="er-buffer-mass">${esc(rawWeightDisplay(buffer))}</strong><small>Theo cột · ${s.auto ? 'Tự ghi' : 'Ghi tay'}</small></div>${btn('undo', '↶', '', dis() || (!s.canUndo && !state().lastCreation), '', 'Hoàn tác')}</div>${buffer === '000' ? '<p class="er-error">Khối lượng phải lớn hơn 0.</p>' : ''}<div class="er-keypad">${['1', '2', '3', '⌫', '4', '5', '6', 'Xóa số', '7', '8', '9', 'Ô kế', '0'].map(k => btn('key', k, /^[0-9]$/.test(k) ? 'digit' : 'control', dis(), k, k === '⌫' ? 'Xóa một số' : '')).join('')}${btn('record', s.bag(s.position) ? 'Ghi sửa' : 'Ghi bao', 'er-primary er-record', dis() || !validRaw(buffer))}${btn('delete', 'Xóa ô', '', dis() || !s.bag(s.position) || !!buffer)}</div><small id="save-status" class="${busy ? 'er-warning' : 'er-muted'}" role="status">${busy ? 'Đang ghi trên thiết bị…' : !writable ? 'Chỉ đọc · kiểm tra phiên nhập' : buffer ? 'Số đang nhập chưa lưu' : notice || 'Đã đọc dữ liệu trên thiết bị'}</small><div class="er-actions">${btn('modal', 'Trừ bì', '', dis(), 'terms')}${btn('modal', 'Xem phiếu ›', '', busy, 'review')}</div>${voiceOK ? `<div class="er-actions">${btn('voice', '🎙 Nhập giọng nói', '', dis() || !!buffer)}</div>` : ''}<section class="er-review"><h2>Tạm tính · ${esc(s.label)}</h2>${sheetRows(p)}</section></div></div></section>`; }
-function dataScreen() { return `<h2>Dữ liệu</h2>${notice ? `<p class="er-muted" role="status">${esc(notice)}</p>` : ''}<p class="er-muted">${offlineReady ? 'Có thể mở khi mất mạng.' : 'Đang chuẩn bị dùng ngoại tuyến.'}</p><div class="data-actions">${btn('backup', 'Tải bản sao JSON', 'er-primary', busy)}${btn('pick-file', 'Kiểm tra / khôi phục bản sao', '', busy)}${btn('history', 'Lịch sử', '', busy)}${btn('archives', 'Bản cũ trước khôi phục', '', busy)}${btn('persist', 'Xin giữ dữ liệu trên máy', '', busy)}</div><p class="er-warning">Bản tải xuống chưa phải bản sao độc lập. Chép file sang máy khác và kiểm tra lại.</p><input type="file" id="backup-input" accept=".json,application/json" hidden><h2>Chế độ</h2>${btn('switch', mode === 'practice' ? 'Mở sổ cân' : 'Về chế độ tập cân', '', busy, mode === 'practice' ? 'ledger' : 'practice')}<p class="er-muted">Phiếu tập cân được lưu riêng.</p>`; }
+    return ''; const s = sheet, l = layout(s.position), p = preview; return `<section><div class="er-context"><div><strong>${esc(selected.label)}</strong><small>${esc(selected.year)}</small></div><select aria-label="Chọn phiếu" id="sheet-select" ${dis() ? 'disabled' : ''}>${selected.sheets.map(sh => `<option value="${esc(sh.sheetId)}" ${sh.sheetId === s.sheetId ? 'selected' : ''}>${esc(sh.label)}</option>`).join('')}</select></div><div class="er-totals"><div><small>Số bao · phiếu</small><strong id="bag-count">${p?.count ?? '—'}</strong></div><div><small>Tổng gộp (kg)</small><strong>${p ? esc(kg(p.grossGram)) : '—'}</strong></div><div><small>Gộp · bảng (kg)</small><strong>${p ? esc(kg(p.boards.find(b => b.index === String(l.board))?.grossGram ?? { numerator: '0', denominator: '1' })) : '—'}</strong></div></div><div class="er-workspace"><div><div class="er-pages">${btn('page', '‹', '', dis() || l.page === 1, String((l.page - 2) * 3 + 1), 'Trang trước')}${btn('modal', `Trang ${l.page}/${Math.ceil(s.boards / 3)}`, '', dis(), 'jump')}${btn('page', '›', '', dis() || l.page >= Math.ceil(s.boards / 3), String(l.page * 3 + 1), 'Trang sau')}<span>3 bảng/trang</span>${btn('board-add', '＋ Bảng', '', dis())}</div><div class="er-tabs">${[0, 1, 2].map(i => { const b = (l.page - 1) * 3 + i + 1; return `<button data-act="page" data-value="${b}" ${dis() || b > s.boards ? 'disabled' : ''} ${l.board === b ? 'aria-current="true"' : ''}><strong>Bảng ${b}</strong><small>${b > s.boards ? 'Chưa tạo' : `${p?.boards.find(x => x.index === String(b))?.count ?? (p ? '0' : '—')}/25 bao`}</small></button>`; }).join('')}</div><div class="er-grid" aria-label="Bảng cân theo cột">${boardPositions(l.board).map(pos => { const bag = s.bag(pos), trace = p?.slots.find(t => t.position === String(pos)); const v = trace?.bag ? kg(trace.bag.grossGram) : bag ? rawWeightDisplay(bag.raw).replace(' kg', '') : '—'; return `<button type="button" data-act="slot" data-value="${pos}" data-slot="${pos}" aria-label="Bao ${pos}, ${bag ? esc(rawWeightDisplay(bag.raw)) : 'chưa nhập'}" aria-pressed="${s.position === pos}" ${dis() ? 'disabled' : ''}><small>${pos}</small><strong>${esc(v)}</strong></button>`; }).join('')}</div><div class="er-columns">${[0, 1, 2, 3, 4].map(i => { const b = p?.columns.find(x => x.index === String((l.board - 1) * 5 + i + 1)); return `<div><small>Cột ${i + 1}</small><strong>${b ? esc(kg(b.grossGram)) : '—'}</strong></div>`; }).join('')}</div></div><div><div class="entry-dock" ${keyboardOpen?"":"hidden"}><div class="er-buffer"><div><small id="cursor">Bao ${s.position}${s.bag(s.position) ? ` · Sửa ${esc(rawWeightDisplay(s.bag(s.position).raw))}` : ''}</small><strong aria-label="Số đang nhập">${esc(buffer.padEnd(3, '–'))}</strong></div><div><strong class="er-buffer-mass">${esc(rawWeightDisplay(buffer))}</strong><small>Theo cột · ${s.auto ? 'Tự ghi' : 'Ghi tay'}</small></div>${btn('hide-keys','Ẩn bàn phím')}${btn('undo', '↶', '', dis() || (!s.canUndo && !state().lastCreation), '', 'Hoàn tác')}</div>${buffer === '000' ? '<p class="er-error">Khối lượng phải lớn hơn 0.</p>' : ''}<div class="er-keypad">${['1', '2', '3', '⌫', '4', '5', '6', 'Xóa số', '7', '8', '9', 'Ô kế', '0'].map(k => btn('key', k, /^[0-9]$/.test(k) ? 'digit' : 'control', dis(), k, k === '⌫' ? 'Xóa một số' : '')).join('')}${btn('record', s.bag(s.position) ? 'Ghi sửa' : 'Ghi bao', 'er-primary er-record', dis() || !validRaw(buffer))}${btn('delete', 'Xóa ô', '', dis() || !s.bag(s.position) || !!buffer)}</div></div><small id="save-status" class="${busy ? 'er-warning' : 'er-muted'}" role="status">${busy ? 'Đang ghi trên thiết bị…' : !writable ? 'Chỉ đọc · kiểm tra phiên nhập' : buffer ? 'Số đang nhập chưa lưu' : notice || 'Đã đọc dữ liệu trên thiết bị'}</small><div class="er-actions">${btn('modal', 'Giá và trừ bì', '', dis(), 'terms')}${btn('modal', 'Xem phiếu ›', '', busy, 'review')}</div>${voiceOK ? `<div class="er-actions">${btn('voice', '🎙 Nhập giọng nói', '', dis() || !!buffer)}</div>` : ''}<section class="er-review"><h2>Tạm tính · ${esc(s.label)}</h2>${sheetRows(p)}</section></div></div></section>`; }
 function field(name, label, value, max = 100, inputMode = 'text') { return `<label>${esc(label)}<input name="${esc(name)}" value="${esc(value)}" maxlength="${max}" inputmode="${inputMode}"></label>`; }
 function dialogContents() {
     const s = sheet;
     let title = '', body = '';
     switch (modal) {
-        case 'group-new':
-        case 'sheet-new':
-            title = modal === 'group-new' ? 'Thêm nhóm' : 'Thêm phiếu';
-            body = `<form data-form="${modal}">${field('label', modal === 'group-new' ? 'Tên nhóm' : 'Tên phiếu', formDraft.label ?? (modal === 'sheet-new' ? `Phiếu ${String((selected?.sheets.length ?? 0) + 1).padStart(2, '0')}` : ''))}${modal === 'group-new' ? field('year', 'Năm sản xuất', formDraft.year ?? String(new Date().getFullYear()), 4, 'numeric') : ''}<button class="er-primary er-wide">Tạo</button></form>`;
+        case 'sheet-new': {
+            title = 'Tạo phiếu cân';
+            const defaultGroup = formDraft.group ?? selected?.groupId ?? ledger.groups[0]?.groupId ?? '';
+            body = '<form data-form="sheet-new">'+field('label','Tên phiếu',formDraft.label ?? 'Phiếu '+String(ledger.groups.reduce((n,g)=>n+g.sheets.length,0)+1).padStart(2,'0'))+
+                '<label>Nhóm phiếu<select name="group">'+ledger.groups.map(g=>`<option value="${esc(g.groupId)}" ${g.groupId===defaultGroup?'selected':''}>${esc(g.label)} · ${esc(g.year)}</option>`).join('')+`<option value="" ${defaultGroup?'':'selected'}>Nhóm mới</option></select></label><div id="group-name" ${defaultGroup?'hidden':''}>`+field('groupName','Tên nhóm',formDraft.groupName ?? String(new Date().getFullYear()))+'</div>'+
+                termsForm(preference('terms-'+mode,{}))+'<button class="er-primary">Tạo phiếu</button></form>';
             break;
+        }
         case 'terms':
-            if (!s)
-                return '';
-            title = `Trừ bì · ${s.label}`;
-            {
-                const t = s.terms;
-                const has = formDraft.hasTare ?? (t.hasTare ? 'yes' : 'no');
-                body = `<form data-form="terms"><label>Trừ bì · toàn phiếu<select name="hasTare" id="tare-choice"><option value="no" ${has === 'no' ? 'selected' : ''}>Chưa xác định</option><option value="yes" ${has === 'yes' ? 'selected' : ''}>Theo tỷ lệ bao / kg bì</option></select></label><div id="tare-fields" ${has === 'yes' ? '' : 'hidden'}>${field('tareKgText', 'Khối lượng bì quy ước (kg)', formDraft.tareKgText ?? t.tareKgText, 13, 'decimal')}${field('agreedBagCountText', 'Số bao quy ước', formDraft.agreedBagCountText ?? t.agreedBagCountText, 12, 'numeric')}</div>${field('priceText', 'Đơn giá (đ/kg)', formDraft.priceText ?? t.priceText, 12, 'numeric')}<button class="er-primary er-wide">Áp dụng</button></form>`;
-            }
+            title = 'Giá và trừ bì';
+            body = '<form data-form="terms">'+termsForm(s.terms)+'<button class="er-primary">Lưu thay đổi</button></form>';
             break;
         case 'review':
-            title = `${s?.label ?? 'Phiếu cân'} · Tính thử`;
-            body = sheetRows(preview, true) + `<p class="er-warning">${buffer ? 'Số đang nhập chưa lưu.' : 'Phiếu đọc từ bộ nhớ thiết bị.'}</p>${btn('history', 'Lịch sử', 'er-wide', busy)}${btn('backup', 'Tải bản sao', 'er-wide', busy)}`;
+            title = s.label;
+            body = sheetRows(preview,true);
             break;
         case 'group':
-            title = 'Nhóm phiếu';
-            body = `<strong>${esc(selected?.label)}</strong>${groupRows()}${sheetList()}${btn('modal', '＋ Thêm phiếu', 'er-primary er-wide', dis(), 'sheet-new')}`;
+            title = selected.label;
+            body = groupRows();
             break;
         case 'settings':
-            title = 'Thiết lập nhập';
-            body = `<p>Theo cột · 5 bao/cột</p>${btn('auto', s?.auto ? 'Tự ghi: Bật' : 'Tự ghi: Tắt', 'er-wide', dis())}${btn('sound', soundOn ? 'Âm báo lưu: Bật' : 'Âm báo lưu: Tắt', 'er-wide')}${btn('voice-check', voiceOK ? 'Giọng nói offline: Có' : 'Kiểm tra giọng nói offline', 'er-wide', busy)}<p class="er-muted">Không dùng nhận dạng qua mạng.</p>${btn('nav', 'Dữ liệu', 'er-wide', dis(), 'data')}`;
+            title = 'Cài đặt';
+            body = '<div class="data-actions">'+btn('history','Lịch sử')+btn('backup','Sao lưu')+btn('pick-file','Khôi phục từ tệp')+btn('archives','Bản lưu trước khôi phục')+
+                btn('sound',soundOn?'Âm báo hết cột · Bật':'Âm báo hết cột · Tắt')+(s&&!listOpen?btn('auto',s.auto?'Tự ghi · Bật':'Tự ghi · Tắt','',dis()):'')+
+                btn('modal','Giá chọn nhanh','','','prices')+btn('switch',mode==='practice'?'Mở kho phiếu thứ hai':'Mở kho phiếu thứ nhất','',busy,mode==='practice'?'ledger':'practice')+
+                '</div><input type="file" id="backup-input" accept=".json,application/json" hidden>';
+            break;
+        case 'prices':
+            title = 'Giá chọn nhanh';
+            body = '<form data-form="prices">'+field('prices','Đơn giá cách nhau bằng dấu phẩy',formDraft.prices ?? preference('prices',['7000','7350','7500']).join(', '))+'<button class="er-primary">Lưu</button></form>';
             break;
         case 'jump':
             title = 'Trang cân';
@@ -110,20 +138,23 @@ function dialogContents() {
 function render() {
     const old = document.activeElement;
     const previous = old?.dataset.act && old?.dataset.value ? { act: old.dataset.act, value: old.dataset.value } : null;
-    const r = state().route, w = r === 'weigh' && !!sheet;
+    const w = !listOpen && !!sheet && state().route==='weigh';
     const brand = `<span class="er-brand">${icon} Sổ Nông Dân</span>`;
-    let body = '';
-    if (w)
-        body = weigh();
-    else if (r === 'data')
-        body = dataScreen();
-    else if (r === 'sheets' && selected)
-        body = `<div class="er-section-head">${btn('nav', '‹', '', dis(), 'groups', 'Về nhóm')}<h2>${esc(selected.label)}</h2>${btn('modal', '＋ Thêm phiếu', 'er-primary', dis(), 'sheet-new')}</div>${sheetList() || '<p>Chưa có phiếu.</p>'}<h2>Tổng nhóm</h2>${groupRows()}${state().lastCreation ? btn('undo-create', 'Hoàn tác tạo mới', 'er-wide', dis()) : ''}`;
-    else if (r === 'groups')
-        body = `<div class="er-section-head"><h2>Nhóm phiếu</h2>${btn('modal', '＋ Thêm nhóm', 'er-primary', dis(), 'group-new')}</div>${groups()}${state().lastCreation ? btn('undo-create', 'Hoàn tác tạo mới', 'er-wide', dis()) : ''}`;
-    else
-        body = `${btn('nav', 'Cân lúa ›', 'er-primary er-home-action', dis(), 'groups')}<h2>Nhóm phiếu</h2>${groups()}${mode === 'practice' && ledger.groups.length === 0 ? btn('fixture', 'Tạo mẫu 63 bao', 'er-wide', dis()) : ''}${btn('switch', mode === 'practice' ? 'Mở sổ cân' : 'Về tập cân', 'er-wide', busy, mode === 'practice' ? 'ledger' : 'practice')}`;
-    root.innerHTML = `<div class="er-app${w ? ' er-weigh' : ''}" aria-busy="${busy}"><aside class="er-rail">${brand}${w ? `<hr><small>Nhóm phiếu</small><strong>${esc(selected?.label)}</strong><p>${esc(selected?.year)}</p><hr><small>Phiếu cân</small>${sheetList()}${btn('modal', '＋ Thêm phiếu', 'er-link', dis(), 'sheet-new')}<hr>${btn('modal', 'Tổng nhóm ›', 'er-link', busy, 'group')}${btn('modal', 'Trang cân ›', 'er-link', dis(), 'jump')}${btn('modal', 'Trừ bì ›', 'er-link', dis(), 'terms')}` : nav()}</aside><main class="er-main"><header class="er-header">${w ? `${btn('nav', '‹', '', dis(), 'sheets', 'Quay lại danh sách phiếu')}<h1>Cân lúa</h1><small class="er-warning">${mode === 'practice' ? 'Tập cân' : 'Sổ cân'}</small>${btn('modal', 'Nhóm ›', '', busy, 'group')}${btn('modal', '⚙', '', busy, 'settings', 'Thiết lập nhập')}` : `<h1 class="er-mobile-brand">${brand}</h1><small class="er-warning">${mode === 'practice' ? 'Tập cân' : 'Sổ cân'}</small>`}</header>${!writable ? `<p class="er-warning">Chỉ đọc · Phiên khác có quyền ghi.</p>${btn('takeover', 'Tiếp quản nhập', 'er-primary', busy)}${btn('reload', 'Mở lại để đối chiếu', '', busy)}` : ''}${error && !modal ? `<p class="er-error" role="alert">${esc(error)}</p>` : ''}${body}</main>${!w ? `<div class="er-bottom">${nav()}</div>` : ''}</div>${dialogContents()}`;
+    root.innerHTML = `<div class="ledger-shell er-app ${w?'er-weigh':''}" aria-busy="${busy}"><main class="er-main"><header class="er-header">${w?btn('list','‹ Phiếu cân','',dis()):''}<h1>${w?esc(sheet.label):brand}</h1>${btn('modal','⚙','','','settings','Cài đặt')}</header>${!writable?'<p>Phiếu đang mở ở phiên khác.</p>'+btn('takeover','Tiếp quản nhập'):''}${error&&!modal?`<p class="er-error" role="alert">${esc(error)}</p>`:''}${w?weigh():renderList()}</main></div>${dialogContents()}`;
+    const dock = root.querySelector('.entry-dock');
+    if (dock && !dock.hidden && !modal) {
+        const fit = () => {
+            if (!dock.isConnected) return;
+            const height = getComputedStyle(dock).position==='fixed'?dock.getBoundingClientRect().height:0;
+            root.style.setProperty('--dock-height',height+'px');
+            if (focusCell && !busy) {
+                focusCell=false;
+                const cell=root.querySelector('[data-slot][aria-pressed=true]');
+                if(cell) cell.scrollIntoView({block:'nearest'});
+            }
+        };
+        fit();
+    } else root.style.setProperty('--dock-height','0px');
     const d = document.getElementById('modal');
     if (d) {
         if (typeof d.showModal === 'function') d.showModal();
@@ -198,22 +229,20 @@ finally {
     busy = false;
     render();
 } }
-async function navTo(route) { guard(); await mutate('Điều hướng', (_l, s) => { s.route = route; if (route === 'groups' || route === 'home') {
-    s.groupId = null;
-    s.sheetId = null;
-} }); }
-async function selectGroup(id) { guard(); await mutate('Chọn nhóm', (l, s) => { l.group(id); s.groupId = id; s.sheetId = null; s.route = 'sheets'; }); }
-async function selectSheet(id) { guard(); await mutate('Mở phiếu', (l, s) => { const g = l.group(s.groupId); if (!g.sheets.some(x => x.sheetId === id))
+async function selectSheet(id) { guard(); focusCell=true; await mutate('Mở phiếu', (l, s) => { const g = l.group(s.groupId); if (!g.sheets.some(x => x.sheetId === id))
     throw Error('UNKNOWN_SHEET'); s.sheetId = id; s.route = 'weigh'; }); }
 async function commitRaw(raw) { if (!validRaw(raw) || !sheet || sheet.bag(sheet.position))
-    throw Error('INVALID_RAW'); return mutate('Ghi bao', (l, s) => { const sh = active(l, s); sh.setVolatileBuffer(raw); sh.commitNew(); s.lastCreation = null; }, true, true); }
-async function key(k) { if (dis() || !sheet)
+    throw Error('INVALID_RAW'); const start = Math.floor((sheet.position-1)/5)*5+1;
+    const completes = Array.from({length:5},(_,i)=>sheet.bag(start+i)).filter(Boolean).length===4;
+    focusCell=true;
+    return mutate('Ghi bao', (l, s) => { const sh = active(l, s); sh.setVolatileBuffer(raw); sh.commitNew(); s.lastCreation = null; }, true, completes); }
+async function key(k) { if (soundOn) armSound(); if (dis() || !sheet)
     return; error = ''; if (k === '⌫')
     buffer = buffer.slice(0, -1);
 else if (k === 'Xóa số')
     buffer = '';
 else if (k === 'Ô kế') {
-    guard();
+    guard(); focusCell=true;
     await mutate('Chọn ô', (l, s) => active(l, s).skip());
     return;
 }
@@ -275,15 +304,10 @@ async function action(a, v) { if (busy)
     voiceStop();
     voiceStop = null;
 } switch (a) {
-    case 'nav':
-        await navTo(v);
-        break;
-    case 'group':
-        await selectGroup(v);
-        break;
-    case 'sheet':
-        await selectSheet(v);
-        break;
+    case 'price': document.querySelector('[name=priceText]').value=v; break;
+    case 'list': guard(); listOpen=true; render(); break;
+    case 'hide-keys': keyboardOpen=false; render(); break;
+    case 'open-sheet': {const g=ledger.groups.find(g=>g.sheets.some(sh=>sh.sheetId===v)); listOpen=false; keyboardOpen=true; focusCell=true; await mutate('Mở phiếu',(_,s)=>{s.groupId=g.groupId;s.sheetId=v;s.route='weigh'});break;}
     case 'modal':
         showModal(v);
         break;
@@ -295,7 +319,6 @@ async function action(a, v) { if (busy)
         render();
         break;
     case 'key':
-        if (soundOn) armSound();
         await key(v);
         break;
     case 'record':
@@ -316,12 +339,14 @@ async function action(a, v) { if (busy)
     case 'confirm':
         if (v !== 'edit' && v !== 'delete')
             return;
-        await mutate(v === 'edit' ? 'Sửa bao' : 'Xóa bao', (l, s) => { const sh = active(l, s); sh.setVolatileBuffer(buffer); sh.confirm(sh.prepare(v)); s.lastCreation = null; }, true, true);
+        await mutate(v === 'edit' ? 'Sửa bao' : 'Xóa bao', (l, s) => { const sh = active(l, s); sh.setVolatileBuffer(buffer); sh.confirm(sh.prepare(v)); s.lastCreation = null; }, true, false);
         break;
     case 'slot':
+        keyboardOpen=true; focusCell=true;
+        if (sheet.position===Number(v)) { render(); break; }
     case 'page':
     case 'board-add':
-        guard();
+        guard(); focusCell=true;
         await mutate('Chọn vị trí', (l, s) => { const sh = active(l, s); if (a === 'slot')
             sh.select(Number(v));
         else if (a === 'page')
@@ -344,7 +369,7 @@ async function action(a, v) { if (busy)
         await mutate('Thiết lập nhập', (l, s) => active(l, s).setAuto(!active(l, s).auto), false, false, false);
         break;
     case 'sound':
-        soundOn = !soundOn;
+        soundOn = !soundOn; remember('sound',soundOn);
         if (soundOn)
             armSound();
         render();
@@ -377,6 +402,7 @@ async function action(a, v) { if (busy)
         break;
     }
     case 'switch':
+        listOpen=true;
         await changeMode(v);
         break;
     case 'takeover':
@@ -453,35 +479,34 @@ async function action(a, v) { if (busy)
             alert('Thiết bị chưa hỗ trợ yêu cầu giữ dữ liệu');
         }
         break;
-    case 'fixture':
-        guard();
-        if (mode !== 'practice' || ledger.groups.length)
-            throw Error('FIXTURE_SCOPE');
-        await mutate('Tạo mẫu 63 bao', (l, s) => { const g = l.addGroup('Lúa tập cân · Mẫu 63 bao', '2026'), sh = l.addSheet(g.groupId, 'Phiếu mẫu'); const nums = [443, 446, 439, 451, 444, 438, 452, 447, 441, 449, 445, 450, 437, 442, 448, 451, 444, 446, 440, 447, 452, 438, 445, 441, 449]; for (const [n, shift] of [[25, 0], [25, 8], [13, 17]])
-            for (let i = 0; i < n; i++) {
-                sh.setVolatileBuffer(String(nums[(i + shift) % 25]));
-                sh.commitNew();
-            } applyTerms(sh, { hasTare: true, tareKgText: '1', agreedBagCountText: '10', priceText: '7350' }); s.groupId = g.groupId; s.sheetId = sh.sheetId; s.route = 'weigh'; s.lastCreation = null; });
-        break;
 } }
 root.addEventListener('click', e => { const b = e.target.closest('button[data-act]'); if (!b || b.disabled)
     return; e.preventDefault(); void action(b.dataset.act, b.dataset.value ?? '').catch(e => { error = message(e); render(); }); });
 root.addEventListener('submit', e => { const f = e.target; if (!f.dataset.form || busy)
-    return; e.preventDefault(); const d = Object.fromEntries(Array.from(new FormData(f), ([k, v]) => [k, String(v)])); formDraft = d; void (async () => { guard(); if (f.dataset.form === 'group-new')
-    await mutate('Tạo nhóm', (l, s) => { const g = l.addGroup(d.label ?? '', d.year ?? ''); s.groupId = g.groupId; s.sheetId = null; s.route = 'sheets'; s.lastCreation = { kind: 'group', groupId: g.groupId, sheetId: null }; });
-else if (f.dataset.form === 'sheet-new')
-    await mutate('Tạo phiếu', (l, s) => { const sh = l.addSheet(s.groupId, d.label ?? ''); s.sheetId = sh.sheetId; s.route = 'weigh'; s.lastCreation = { kind: 'sheet', groupId: s.groupId, sheetId: sh.sheetId }; });
-else if (f.dataset.form === 'terms') {
-    const t = { hasTare: d.hasTare === 'yes', tareKgText: d.tareKgText ?? '', agreedBagCountText: d.agreedBagCountText ?? '', priceText: d.priceText ?? '' };
-    await mutate('Trừ bì và giá', (l, s) => { applyTerms(active(l, s), t); s.lastCreation = null; });
+    return; e.preventDefault(); const d = Object.fromEntries(Array.from(new FormData(f), ([k, v]) => [k, String(v)])); formDraft = d; void (async () => { guard(); if (f.dataset.form === 'prices') {
+    const prices=d.prices.split(',').map(x=>x.trim()).filter(Boolean);
+    if(prices.some(x=>!(/^[1-9][0-9]{0,11}$/).test(x))) throw Error('Đơn giá phải là số nguyên dương.');
+    remember('prices',[...new Set(prices)]); modal='settings';render();
+} else if (['terms','sheet-new'].includes(f.dataset.form)) {
+    const t=readTerms(d), creating=f.dataset.form==='sheet-new';
+    const ok=await mutate(creating?'Tạo phiếu':'Giá và trừ bì',(l,s)=>{
+        if(creating){
+            const g=d.group?l.group(d.group):l.addGroup(d.groupName,String(new Date().getFullYear()));
+            const sh=l.addSheet(g.groupId,d.label);
+            s.groupId=g.groupId;s.sheetId=sh.sheetId;s.route='weigh';
+        }
+        applyTerms(active(l,s),t);s.lastCreation=null;
+    });
+    if(ok){remember('terms-'+mode,t);if(t.priceText)remember('recent-price',t.priceText);
+        if(creating){listOpen=false;keyboardOpen=true;focusCell=true;render();}}
 }
 else if (f.dataset.form === 'jump') {
     if (!/^[1-9][0-9]{0,4}$/.test(d.page ?? ''))
         throw Error('Trang không hợp lệ');
     await mutate('Đến trang', (l, s) => active(l, s).selectBoard((Number(d.page) - 1) * 3 + 1));
 } })().catch(e => { error = message(e); render(); }); });
-root.addEventListener('change', e => { const el = e.target; if (el.id === 'tare-choice') {
-    document.getElementById('tare-fields').hidden = el.value !== 'yes';
+root.addEventListener('change', e => { const el = e.target; if(el.name==='group') document.getElementById('group-name').hidden=!!el.value; if (el.id === 'tare-choice') {
+    document.getElementById('tare-fields').hidden = el.value !== 'custom';
 } if (el.id === 'sheet-select')
     void selectSheet(el.value).catch(e => { error = message(e); render(); }); if (el.id === 'backup-input' && el.files?.[0]) {
     const f = el.files[0];
@@ -497,7 +522,7 @@ root.addEventListener('change', e => { const el = e.target; if (el.id === 'tare-
         render();
     } })().catch(e => { backup = null; error = 'Bản sao không hợp lệ: ' + message(e); render(); });
 } });
-window.addEventListener('keydown', e => { if (!head || state().route !== 'weigh' || modal || dis() || voiceStop || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target?.matches('input,select,textarea,[contenteditable]'))
+window.addEventListener('keydown', e => { if (!head || listOpen || state().route !== 'weigh' || modal || dis() || voiceStop || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target?.matches('input,select,textarea,[contenteditable]'))
     return; let job = null; if (/^[0-9]$/.test(e.key))
     job = key(e.key);
 else if (e.key === 'Backspace')
@@ -514,7 +539,7 @@ else if (e.key.startsWith('Arrow') && e.target?.closest('[data-slot]') && sheet)
     e.preventDefault();
     void job.catch(x => { error = message(x); render(); });
 } });
-window.addEventListener('paste', e => { if (!head || state().route !== 'weigh' || modal || dis() || buffer || e.target?.matches('input,select,textarea'))
+window.addEventListener('paste', e => { if (!head || listOpen || state().route !== 'weigh' || modal || dis() || buffer || e.target?.matches('input,select,textarea'))
     return; e.preventDefault(); const v = e.clipboardData?.getData('text') ?? ''; if (!/^[0-9]{3}$/.test(v)) {
     error = 'Chỉ dán đúng 3 chữ số';
     render();
@@ -523,6 +548,12 @@ window.addEventListener('paste', e => { if (!head || state().route !== 'weigh' |
     void commitRaw(v).catch(x => { error = message(x); render(); });
 else
     render(); });
+window.addEventListener('resize', () => {
+    const dock = root.querySelector('.entry-dock:not([hidden])');
+    if (!dock || modal) return;
+    root.style.setProperty('--dock-height', (getComputedStyle(dock).position==='fixed'?dock.offsetHeight:0)+'px');
+    root.querySelector('[data-slot][aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+});
 window.addEventListener('beforeunload', e => { if (busy || buffer || voiceStop) {
     e.preventDefault();
     e.returnValue = '';
