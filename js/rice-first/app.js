@@ -1,6 +1,8 @@
 /** Dependency-free practice renderer of the recovered ER-03 interaction and Field Ledger CSS. */
 import { layout, boardPositions, validRaw } from '../early-release/working.js';
-import { sheetPreview, groupPreview, groupSnapshot, applyTerms, rawWeightDisplay, errorCode, mass, money, integerText } from '../early-release/preview.js';
+import { groupSnapshot, applyTerms, rawWeightDisplay, errorCode, mass, money, integerText } from '../early-release/preview.js';
+import { riceSheetPreview as sheetPreview, riceGroupPreview as groupPreview } from './calculation.js';
+import { convertMass } from '../modules/shared/exact-arithmetic/index.js';
 import { LocalStore, newIds, jsonClone, materialize } from './store.js';
 import { voiceAvailable, listen, parseVoice, armSound, savedSound } from './voice.js';
 const root = document.getElementById('app');
@@ -26,7 +28,7 @@ catch (e) {
         groupError = message(e);
     } }
 const btn = (act, label, cls = '', disabled = false, value = '', aria = '') => `<button type="button" data-act="${esc(act)}"${value ? ` data-value="${esc(value)}"` : ''}${cls ? ` class="${esc(cls)}"` : ''}${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
-const releaseVersion='2026.11.29.10';
+const releaseVersion='2026.11.29.11';
 let updateFrozen=false, voiceStarting=false, voiceSaving=false;
 const foreground=()=>document.visibilityState==='visible' && document.hasFocus();
 const dis = () => busy || !writable || updateFrozen;
@@ -34,15 +36,14 @@ function fenced(operation) {
     return navigator.locks ? navigator.locks.request('snd-rice-write-'+mode,operation) : operation();
 }
 const kg = (q) => mass(q).replace(/ kg$/, '');
-function sheetRows(p, detail=false, err=calcError, amount=true) {
-    const rows=[['Số bao',p?.count??'—'],['Tổng gộp',mass(p?.grossGram??null)],['Trừ bì',mass(p?.tareGram??null)],['Sau trừ bì',mass(p?.physicalNetGram??null)],['KL tính tiền',mass(p?.settlementGram??null)],['Đơn giá',p?.priceVndPerKg?integerText(p.priceVndPerKg)+' đ/kg':'—']];
-    if(amount) rows.push(['Thành tiền',money(p?.amountVnd??null)]);
-    if(detail) rows.push(['Sai số làm tròn',mass(p?.residualGram??null)]);
+function sheetRows(p, err=calcError) {
+    const rows=[['Số bao',p?.count??'—'],['Tổng gộp',mass(p?.grossGram??null)],['Trừ bì',mass(p?.tareGram??null)],['Sau trừ bì',mass(p?.physicalNetGram??null)],['Đơn giá',p?.priceVndPerKg?integerText(p.priceVndPerKg)+' đ/kg':'—']];
+    rows.push(['Thành tiền tính lại',money(p?.amountVnd??null)]);
     const note=err || (!p?'Chưa tính được':({EMPTY:'Chưa có bao',MISSING_TARE:'Chưa có tỷ lệ bì',MISSING_PRICE:'Chưa có đơn giá'}[p.completeness]??''));
     return '<dl class="er-rows">'+rows.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')+'</dl>'+(note?`<p class="${err?'er-error':'er-warning'}">${esc(note)}</p>`:'');
 }
 function groupRows() { const p = groupResult; if (!p)
-    return `<p class="er-error">${esc(groupError || 'Chưa tính được nhóm')}</p>`; const a = p.coverage.amountVnd; return `<dl class="er-rows"><div><dt>Số phiếu</dt><dd>${p.sheets.length}</dd></div><div><dt>Số bao</dt><dd>${p.count}</dd></div><div><dt>Tổng gộp</dt><dd>${esc(mass(p.grossGram))}</dd></div><div><dt>Thành tiền · nhóm${a.completeness === 'PARTIAL' ? `<small>Đã tính ${a.knownSheetCount} phiếu: ${esc(money(a.knownSubtotal))} · Thiếu ${a.missingSheetCount}</small>` : ''}</dt><dd>${esc(money(a.completeValue))}</dd></div>${['tareGram', 'physicalNetGram', 'settlementGram'].map((k, i) => { const a = p.coverage[k]; return `<div><dt>${['Trừ bì', 'Sau trừ bì', 'KL tính tiền'][i]}${a.completeness === 'PARTIAL' ? `<small>Đã tính ${a.knownSheetCount} phiếu: ${esc(mass(a.knownSubtotal))} · Thiếu ${a.missingSheetCount}</small>` : ''}</dt><dd>${esc(mass(a.completeValue))}</dd></div>`; }).join('')}</dl>`; }
+    return `<p class="er-error">${esc(groupError || 'Chưa tính được nhóm')}</p>`; const a = p.coverage.amountVnd; return `<dl class="er-rows"><div><dt>Số phiếu</dt><dd>${p.sheets.length}</dd></div><div><dt>Số bao</dt><dd>${p.count}</dd></div><div><dt>Tổng gộp</dt><dd>${esc(mass(p.grossGram))}</dd></div><div><dt>Thành tiền · nhóm${a.completeness === 'PARTIAL' ? `<small>Đã tính ${a.knownSheetCount} phiếu: ${esc(money(a.knownSubtotal))} · Thiếu ${a.missingSheetCount}</small>` : ''}</dt><dd>${esc(money(a.completeValue))}</dd></div>${['tareGram', 'physicalNetGram'].map((k, i) => { const a = p.coverage[k]; return `<div><dt>${['Trừ bì', 'Sau trừ bì'][i]}${a.completeness === 'PARTIAL' ? `<small>Đã tính ${a.knownSheetCount} phiếu: ${esc(mass(a.knownSubtotal))} · Thiếu ${a.missingSheetCount}</small>` : ''}</dt><dd>${esc(mass(a.completeValue))}</dd></div>`; }).join('')}</dl>`; }
 let listOpen = true, keyboardOpen = true, focusCell = false;
 function preference(key, fallback) {
     try { return JSON.parse(localStorage.getItem('snd-ui-' + key)) ?? fallback; } catch { return fallback; }
@@ -85,7 +86,6 @@ const dateFor=id=>createdOn.has(id)?shortDate.format(new Date(createdOn.get(id))
 const glyphs = {
     back:'M14 5l-7 7 7 7', forward:'m9 6 6 6-6 6', down:'m6 9 6 6 6-6',
     hide:'M3 5h18v11H3z M7 9h1m3 0h1m3 0h1 M8 19l4 3 4-3',
-    undo:'M8 5 3 10l5 5 M4 10h10a6 6 0 0 1 0 12',
     erase:'m9 5-7 7 7 7h12V5z M11 9l6 6m0-6-6 6',
     mic:'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5 10v1a7 7 0 0 0 14 0v-1 M12 18v4m-4 0h8',
     more:'M12 5h.01M12 12h.01M12 19h.01',
@@ -102,8 +102,11 @@ function tareAgreement(terms) {
     if (!terms.hasTare) return 'Chưa xác định';
     return integerText(terms.agreedBagCountText)+' bao / '+terms.tareKgText.replace('.',',')+' kg';
 }
-function signedMass(value) {
-    return (value && BigInt(value.numerator)>0n?'+':'')+mass(value??null);
+function exactKilograms(value) {
+    const formatted = mass(value);
+    if (!formatted.endsWith(' g')) return formatted.replace(/ kg$/, '');
+    const {numerator, denominator} = convertMass(value, 'g', 'kg');
+    return integerText(numerator)+'/'+integerText(denominator);
 }
 let needsForegroundClaim=false;
 function saveSession() {
@@ -126,7 +129,7 @@ function recoverSession() {
 function cardTitle(iconName, title, subtitle) {
     return `<span class="summary-title"><span class="card-icon">${svg(iconName)}</span><span class="card-heading"><strong>${esc(title)}</strong>${subtitle ? `<small>${esc(subtitle)}</small>` : ''}</span>${svg('forward')}</span>`;
 }
-function summaryCard(act,id,title,subtitle,count,net,settlement,price,amount,coverage,gross,tare) {
+function summaryCard(act,id,title,subtitle,count,net,price,amount,coverage,gross,tare) {
     const farmer = act==='farmer';
     if(farmer){
         const metric=coverage?.amountVnd;
@@ -135,7 +138,7 @@ function summaryCard(act,id,title,subtitle,count,net,settlement,price,amount,cov
         const total=partial?metric.knownSubtotal:amount;
         return `<button type="button" class="summary-card group-card" data-act="farmer" data-value="${esc(id)}">${cardTitle('folder', title, subtitle)}<span class="card-measures"><span>Số bao<b>${esc(count)}</b></span><span>Khối lượng cân<b>${esc(mass(gross??null))}</b></span><span>${partial?'Tiền đã tính':'Tiền tính theo giá'}<b>${esc(money(total))}</b></span></span>${Number(missing)>0?`<span class="partial-note">Còn ${esc(missing)} phiếu chưa tính xong</span>`:''}</button>`;
     }
-    const rows=[['Khối lượng cân',mass(gross??null)],['Tổng trừ bì',mass(tare??null)],['Sau trừ bì',mass(net)],['KL tính tiền',mass(settlement)],['Đơn giá',price],['Tiền tính theo giá',money(amount)]];
+    const rows=[['Khối lượng cân',mass(gross??null)],['Tổng trừ bì',mass(tare??null)],['Sau trừ bì',mass(net)],['Đơn giá',price],['Tiền tính theo giá',money(amount)]];
     return `<button type="button" class="summary-card sheet-card" data-act="${act}" data-value="${esc(id)}">${cardTitle('sheet', title, subtitle)}<span class="card-measures"><span>Số bao<b>${esc(count)}</b></span>${rows.map(([name,value])=>`<span>${name}<b>${esc(value)}</b></span>`).join('')}</span></button>`;
 }
 function countRecords(sheets) {
@@ -153,7 +156,7 @@ function farmerSummary(farmer, result) {
     const mark = metric => metric?.completeness === 'PARTIAL' ? ' *' : '';
     return `<section class="farmer-summary" aria-labelledby="farmer-total-title">
         <h2 id="farmer-total-title">Tổng cộng (${farmer.sheets.length} phiếu)</h2>
-        <dl><div><dt>KL sau trừ bì (kg)</dt><dd>${esc(mass(value(net)).replace(/ kg$/, ''))}${mark(net)}</dd></div>
+        <dl><div><dt>KL sau trừ bì (kg)</dt><dd>${esc(exactKilograms(value(net)))}${mark(net)}</dd></div>
         <div><dt>Số lần cân</dt><dd>${esc(result?.count ?? countRecords(farmer.sheets).bags)}</dd></div>
         <div><dt>Thành tiền (VNĐ)</dt><dd>${esc(money(value(amount)).replace(/ đ$/, ''))}${mark(amount)}</dd></div></dl>
         ${incomplete ? `<p>${partial ? '* Tạm tính từ phiếu đủ dữ liệu.' : 'Chưa đủ dữ liệu bì hoặc giá để tính.'}</p>` : ''}
@@ -164,7 +167,7 @@ function renderList() {
     if(farmer){
         const cards=farmer.sheets.map(sh=>{
             let p;try{p=sheetPreview(sh.content())}catch{}
-            const card=summaryCard('open-sheet',sh.sheetId,sh.label,dateFor(sh.sheetId),p?.count??countRecords([sh]).bags,p?.physicalNetGram??null,p?.settlementGram??null,priceLabel(sh.terms.priceText),p?.amountVnd??null,null,p?.grossGram,p?.tareGram);
+            const card=summaryCard('open-sheet',sh.sheetId,sh.label,dateFor(sh.sheetId),p?.count??countRecords([sh]).bags,p?.physicalNetGram??null,priceLabel(sh.terms.priceText),p?.amountVnd??null,null,p?.grossGram,p?.tareGram);
             return `<div class="sheet-list-item">${card}${iconButton('sheet-menu','more','Tùy chọn phiếu '+sh.label,dis(),sh.sheetId)}</div>`;
         });
         let totals;try{totals=groupPreview(groupSnapshot(farmer))}catch{}
@@ -176,7 +179,7 @@ function renderList() {
         let p;try{p=groupPreview(groupSnapshot(g))}catch{}
         const rates=[...new Set(g.sheets.map(sh=>sh.terms.priceText))];
         const meta=g.year+' · '+g.sheets.length+' phiếu';
-        return summaryCard('farmer',g.groupId,g.label,meta,p?.count??'—',p?.coverage.physicalNetGram.completeValue??null,p?.coverage.settlementGram.completeValue??null,rates.length>1?'Nhiều mức':priceLabel(rates[0]),p?.coverage.amountVnd.completeValue??null,p?.coverage,p?.grossGram);
+        return summaryCard('farmer',g.groupId,g.label,meta,p?.count??'—',p?.coverage.physicalNetGram.completeValue??null,rates.length>1?'Nhiều mức':priceLabel(rates[0]),p?.coverage.amountVnd.completeValue??null,p?.coverage,p?.grossGram);
     });
     return '<div class="list-heading"><h2>Nông dân</h2>'+btn('modal','＋ Thêm nông dân','er-primary',dis(),'farmer-new')+'</div>'+(cards.join('')||'<p class="empty-list">Chưa có nông dân.</p>');
 }
@@ -230,7 +233,6 @@ function mirrorBuffer(){
     if(cell){cell.classList.toggle('pending',!!buffer);
     cell.querySelector('strong').textContent=buffer?buffer.padEnd(3,'·'):sheet.bag(sheet.position)?rawWeightDisplay(sheet.bag(sheet.position).raw).replace(' kg',''):'—';
     cell.setAttribute('aria-label','Bao '+sheet.position+', '+(buffer?'chưa lưu '+buffer:sheet.bag(sheet.position)?rawWeightDisplay(sheet.bag(sheet.position).raw):'trống'));}
-    const undo=root.querySelector('.entry-tools [data-act=undo]'); if(undo)undo.disabled=dis()||!!buffer||!sheet.canUndo;
     const status=root.querySelector('#cursor');
     if(status)status.textContent='Bao '+sheet.position+(busy?' · Đang lưu':buffer==='000'?' · Phải lớn hơn 0':buffer?' · Chưa lưu':'');
 }
@@ -247,7 +249,7 @@ function weighHeader() {
     </header>`;
 }
 function weigh() {
-    return `<div class="board-scroll" aria-label="Các bảng cân" tabindex="0"></div>${keyboardOpen?`<section class="entry-dock"><div class="entry-tools"><div class="live-entry"><small id="cursor">Bao ${sheet.position}</small><output id="live-entry" aria-label="Số đang nhập"></output></div>${sheet.bag(sheet.position)?btn('delete','Xóa bao','context-delete',dis()||!!buffer):''}${iconButton('undo','undo','Hoàn tác',dis()||!!buffer||!sheet.canUndo)}${iconButton('hide-keys','hide','Ẩn bàn phím')}</div><div class="er-keypad">${[1,2,3,4,5,6,7,8,9].map(n=>btn('key',String(n),'digit',dis(),String(n))).join('')}${iconButton('voice','mic',voiceOK?'Nhập giọng nói':'Giọng nói ngoại tuyến chưa khả dụng',dis()||!voiceOK||!!buffer||!!sheet.bag(sheet.position))}${btn('key','0','digit',dis(),'0')}${iconButton('key','erase','Xóa một số',dis(),'⌫')}</div></section>`:''}`;
+    return `<div class="board-scroll" aria-label="Các bảng cân" tabindex="0"></div>${keyboardOpen?`<section class="entry-dock"><div class="entry-tools"><div class="live-entry"><small id="cursor">Bao ${sheet.position}</small><output id="live-entry" aria-label="Số đang nhập"></output></div>${sheet.bag(sheet.position)?btn('delete','Xóa bao','context-delete',dis()||!!buffer):''}${iconButton('hide-keys','hide','Ẩn bàn phím')}</div><div class="er-keypad">${[1,2,3,4,5,6,7,8,9].map(n=>btn('key',String(n),'digit',dis(),String(n))).join('')}${iconButton('voice','mic',voiceOK?'Nhập giọng nói':'Giọng nói ngoại tuyến chưa khả dụng',dis()||!voiceOK||!!buffer||!!sheet.bag(sheet.position))}${btn('key','0','digit',dis(),'0')}${iconButton('key','erase','Xóa một số',dis(),'⌫')}</div></section>`:''}`;
 }
 function field(name, label, value, max = 100, inputMode = 'text') { return `<label>${esc(label)}<input name="${esc(name)}" value="${esc(value)}" maxlength="${max}" inputmode="${inputMode}"></label>`; }
 function dialogContents() {
@@ -276,7 +278,7 @@ function dialogContents() {
         case 'review':
             title = 'Chi tiết phiếu';
             body = '<section class="review-detail"><div class="review-lead"><div><small>Khối lượng cân</small><strong>'+esc(mass(preview?.grossGram??null))+'</strong></div><div><small>Số bao</small><strong>'+esc(preview?.count??'—')+'</strong></div></div>'+
-                '<dl class="er-rows">'+[['Tỷ lệ bì đã thỏa thuận',tareAgreement(sheet.terms)],['Tổng trừ bì',mass(preview?.tareGram??null)],['Sau trừ bì (chính xác)',mass(preview?.physicalNetGram??null)],['Chênh lệch làm tròn',signedMass(preview?.residualGram)],['Khối lượng tính tiền',mass(preview?.settlementGram??null)],['Đơn giá',sheet.terms.priceText?integerText(sheet.terms.priceText)+' đ/kg':'—']].map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')+
+                '<dl class="er-rows">'+[['Tỷ lệ bì đã thỏa thuận',tareAgreement(sheet.terms)],['Tổng trừ bì',mass(preview?.tareGram??null)],['Sau trừ bì (chính xác)',mass(preview?.physicalNetGram??null)],['Đơn giá',sheet.terms.priceText?integerText(sheet.terms.priceText)+' đ/kg':'—']].map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')+
                 '</dl><div class="review-amount"><small>Tiền tính theo giá</small><strong>'+esc(money(preview?.amountVnd??null))+'</strong></div></section>'+(calcError?`<p class="er-error">${esc(calcError)}</p>`:'')+btn('modal','Giá và trừ bì','er-wide',dis(),'terms');
             break;
         case 'group':
@@ -338,7 +340,7 @@ function dialogContents() {
             }
             catch (x) {
                 e = message(x);
-            } return `<h3>${esc(sh.label)}</h3>${sheetRows(p, false, e)}<details><summary>Danh sách bao nguyên văn</summary><pre>${esc(sh.content.slots.map(x => `${x.position}: ${x.bag?.raw ?? '—'}`).join('\n'))}</pre></details>`; }).join('')}`).join('') || '<p>Chưa có phiếu.</p>';
+            } return `<h3>${esc(sh.label)}</h3>${sheetRows(p, e)}<details><summary>Danh sách bao nguyên văn</summary><pre>${esc(sh.content.slots.map(x => `${x.position}: ${x.bag?.raw ?? '—'}`).join('\n'))}</pre></details>`; }).join('')}`).join('') || '<p>Chưa có phiếu.</p>';
             break;
         case 'archives':
             title = 'Bản cũ trước khôi phục';

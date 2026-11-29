@@ -81,8 +81,8 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 .weigh-summary:active {background:var(--selected)}
 .sr-only {position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .board-scroll {
-    --board-height:374px;
-    --board-heading:38px;
+    --board-height:380px;
+    --board-heading:44px;
     --column-heading:24px;
     --bag-grid:264px;
     flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;scrollbar-width:thin;
@@ -94,7 +94,7 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
     padding-bottom:8px;
 }
 @media(max-height:600px) {
-    .board-scroll {--board-height:350px;--bag-grid:244px}
+    .board-scroll {--board-height:356px;--bag-grid:244px}
 }
 .weigh-board header,.page-total{display:flex;align-items:center;justify-content:space-between}
 .weigh-board header h2{font-size:18px;margin:0}.weigh-board header strong{font-size:21px;color:var(--deep)}
@@ -173,7 +173,7 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 }
 .card-measures>span:last-child b {margin:0;color:var(--deep);font-size:21px}
 .summary-card .partial-note {display:block;text-align:left;margin:0 14px 12px;color:var(--muted);font-size:12px}
-.weigh-board header{background:#e6eee4;color:var(--deep);padding:0 10px;margin:4px 0;border-radius:7px}.weigh-board header h2{font-size:16px}.weigh-board header strong{color:var(--deep);font-size:21px;letter-spacing:-.02em}
+.weigh-board header{background:var(--deep);color:white;padding:0 10px;margin:4px 0;border-radius:7px}.weigh-board header h2{font-size:16px}.weigh-board header strong{color:white;font-size:21px;letter-spacing:-.02em}
 .page-total{background:#f4e5c0;border-top:2px solid #bb9747;color:#483d26;font-size:15px}.page-total b{font-size:21px}
 .review-lead{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:8px}
 .review-lead>div{padding:12px 8px;text-align:center;background:#e6eee4;border-radius:5px}
@@ -219,3 +219,6 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 .danger-button {color:var(--error);font-weight:650}
 .er-dialog-body form label:has(.destructive-check) {display:flex;align-items:center;margin-top:10px}
 .er-dialog-body .destructive-check {width:20px;min-height:24px;flex:none}
+
+.entry-tools .icon-button[data-act=hide-keys] {width:56px;height:52px;color:var(--deep);background:var(--selected);border-radius:9px}
+.entry-tools [data-act=hide-keys] svg {width:26px;height:26px}
