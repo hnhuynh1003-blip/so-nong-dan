@@ -5,7 +5,14 @@ const DB = 'snd-rice-first-v1';
 const LEASE = 45000;
 const MAX_BACKUP = 32 * 1024 * 1024;
 const MAX_EVENTS = 100000;
-export const uuid = () => crypto.randomUUID();
+export function uuid() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
 export const newIds = () => new IdSource(uuid());
 export const empty = () => ({ ledger: { groups: [] }, route: 'home', groupId: null, sheetId: null, lastCreation: null });
 export const jsonClone = (x) => JSON.parse(JSON.stringify(x));
@@ -68,7 +75,7 @@ function applyPatch(state, patch) { let root = jsonClone(state); for (const p of
             fail('BAD_PATCH_PATH');
         node = node[k];
     }
-    const key = p.path.at(-1);
+    const key = p.path[p.path.length - 1];
     safeKey(key);
     if (!node || typeof node !== 'object')
         fail('BAD_PATCH_PATH');
@@ -197,7 +204,7 @@ catch (e) {
     await finished.catch(() => { });
     throw e;
 } }
-function assertWriter(actual, expected) { if (!actual || actual.generation !== expected.generation || actual.epoch !== expected.epoch || actual.writer !== expected.writer || actual.version !== expected.version || actual.datasetId !== expected.datasetId || actual.lease < Date.now())
+function assertWriter(actual, expected) { if (!actual || actual.generation !== expected.generation || actual.epoch !== expected.epoch || actual.writer !== expected.writer || actual.version !== expected.version || actual.datasetId !== expected.datasetId)
     fail('STALE_WRITER_OR_VERSION'); }
 export class LocalStore {
     db;

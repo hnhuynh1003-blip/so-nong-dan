@@ -55,7 +55,7 @@ export class WorkingSheet {
             this.#position = restore.position;
             this.#boards = restore.boards;
             this.#auto = restore.auto;
-            this.#history = structuredClone([...restore.history]);
+            this.#history = JSON.parse(JSON.stringify(restore.history));
         }
     }
     get revisionId() { return this.#revisionId; }
@@ -68,7 +68,7 @@ export class WorkingSheet {
     get terms() { return this.#terms; }
     bag(position) { return this.#slots.get(position); }
     content() { return Object.freeze({ ownerId: this.ownerId, groupId: this.groupId, sheetId: this.sheetId, revisionId: this.#revisionId, batchId: this.batchId, slots: Object.freeze(Array.from(this.#slots, ([position, bag]) => Object.freeze({ position: String(position), bag }))), terms: this.#terms }); }
-    snapshot() { return { content: this.content(), label: this.label, position: this.#position, boards: this.#boards, auto: this.#auto, history: structuredClone(this.#history) }; }
+    snapshot() { return { content: this.content(), label: this.label, position: this.#position, boards: this.#boards, auto: this.#auto, history: JSON.parse(JSON.stringify(this.#history)) }; }
     /** Buffer is explicitly volatile; used only to stage a transaction, never in a persisted snapshot. */
     setVolatileBuffer(value) { if (!/^[0-9]{0,3}$/.test(value))
         fail('INVALID_RAW'); this.#buffer = value; }

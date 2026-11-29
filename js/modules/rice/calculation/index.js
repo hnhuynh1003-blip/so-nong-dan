@@ -186,7 +186,7 @@ function sheet(s, bagIds, batchIds) {
         }
     }
     return { status: 'PREVIEW', profile: B_PROFILE.name, ownerId: s.ownerId, sheetId: s.sheetId, revisionId: s.revisionId, groupId: s.groupId, saleScope: 'whole-sheet',
-        slotSpan: String(temp.at(-1)?.p ?? 0n), slots: temp.map(x => x.trace), columns: buckets(cm), boards: buckets(bm), pages: buckets(pm), ...stats(total),
+        slotSpan: String(temp[temp.length - 1]?.p ?? 0n), slots: temp.map(x => x.trace), columns: buckets(cm), boards: buckets(bm), pages: buckets(pm), ...stats(total),
         tareRatio: ratio, tareGram, physicalNetGram, commercialNetGram: physicalNetGram, settlementGram, residualGram,
         priceVndPerKg: price?.numerator ?? null, amountVnd, completeness };
 }
