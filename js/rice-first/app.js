@@ -52,11 +52,11 @@ const dis = () => busy || !writable || updateFrozen;
 function fenced(operation) {
     return navigator.locks ? navigator.locks.request('snd-rice-write-'+mode,operation) : operation();
 }
-const kg = (q) => mass(q).replace(/ kg$/, '');
-// Raw bag weights are tenths of a kilogram, so column totals are exact tenths.
-function columnKilograms(grams) {
+// Gross weights are sums of bags recorded in exact tenths of a kilogram.
+const grossInteger = new Intl.NumberFormat('en-US');
+function grossKilograms(grams) {
     const tenths=BigInt(grams.numerator)/(BigInt(grams.denominator)*100n);
-    return `${tenths/10n}.${tenths%10n}`;
+    return `${grossInteger.format(tenths/10n)}.${tenths%10n}`;
 }
 function sheetRows(p, err=calcError) {
     const rows=[['Số bao',p?.count??'—'],['Tổng gộp',mass(p?.grossGram??null)],['Trừ bì',mass(p?.tareGram??null)],['Sau trừ bì',mass(p?.physicalNetGram??null)],['Đơn giá',p?.priceVndPerKg?integerText(p.priceVndPerKg)+' đ/kg':'—']];
@@ -206,14 +206,16 @@ function renderList() {
     return '<div class="list-heading"><h2>Nông dân</h2>'+btn('modal','＋ Thêm nông dân','er-primary',dis(),'farmer-new')+'</div>'+(cards.join('')||'<p class="empty-list">Chưa có nông dân.</p>');
 }
 let boardScroll=0, firstBoard=0, lastBoard=0, renderedBoardHeight=0;
-const pageHeight=36;
+const boardWeight = raw => (Number(raw)/10).toFixed(1);
+const grossLabel = bucket => bucket ? grossKilograms(bucket.grossGram)+' kg' : preview ? '0.0 kg' : '—';
 function renderBoards(scroller, reveal=false) {
     const geometry=getComputedStyle(scroller);
+    const pageHeight=parseFloat(geometry.getPropertyValue('--page-height'));
     const boardHeight=parseFloat(geometry.getPropertyValue('--board-height'));
     const gridTop=parseFloat(geometry.getPropertyValue('--board-heading')) +
         parseFloat(geometry.getPropertyValue('--column-heading'));
     const rowPitch=parseFloat(geometry.getPropertyValue('--bag-grid')) / 5;
-    const boardOffset=n=>(n-1)*boardHeight+Math.floor((n-1)/3)*pageHeight;
+    const boardOffset=n=>(n-1)*boardHeight+Math.floor((n-1)/3)*pageHeight + (n>sheet.boards && sheet.boards%3 ? pageHeight : 0);
     const active=layout(sheet.position);
     if(reveal){
         const top=boardOffset(active.board)+gridTop+(active.row-1)*rowPitch;
@@ -227,11 +229,17 @@ function renderBoards(scroller, reveal=false) {
         const blocks=[];
         for(let n=start;n<=end;n++){
             const board=preview?.boards.find(x=>x.index===String(n));
-            blocks.push(`<section class="weigh-board"><header><h2>Bảng ${n}</h2><strong>${board?esc(mass(board.grossGram)):preview?'0 kg':'—'}</strong></header><div class="column-headings" aria-hidden="true">${[1,2,3,4,5].map(i=>`<span>C${i}</span>`).join('')}</div><div class="er-grid">${boardPositions(n).map(pos=>{
+            blocks.push(`<section class="weigh-board"><header><h2>Bảng ${n}</h2></header><div class="column-headings" aria-hidden="true">${[1,2,3,4,5].map(i=>`<span>C${i}</span>`).join('')}</div><div class="er-grid">${boardPositions(n).map(pos=>{
                 const raw=sheet.bag(pos)?.raw, on=pos===sheet.position;
-                return `<button data-act="slot" data-slot="${pos}" data-value="${pos}" aria-label="Bao ${pos}, ${raw?esc(rawWeightDisplay(raw)):'trống'}" aria-pressed="${on}" ${dis()?'disabled':''}><small>${pos}</small><strong>${raw?esc(rawWeightDisplay(raw).replace(' kg','')):'—'}</strong></button>`;
-            }).join('')}</div><div class="er-columns">${[1,2,3,4,5].map(i=>{const col=preview?.columns.find(x=>x.index===String((n-1)*5+i));const total=col?columnKilograms(col.grossGram):preview?'0.0':'—';return `<div role="group" aria-label="Tổng cột ${i}, ki-lô-gam"><strong>${esc(total)}</strong></div>`}).join('')}</div></section>`);
-            if(n%3===0){const page=preview?.pages.find(p=>p.index===String(n/3));blocks.push(`<div class="page-total">Tổng trang ${n/3}<b>${page?esc(mass(page.grossGram)):preview?'0 kg':'—'}</b></div>`)}
+                return `<button data-act="slot" data-slot="${pos}" data-value="${pos}" aria-label="Bao ${pos}, ${raw?esc(rawWeightDisplay(raw)):'trống'}" aria-pressed="${on}" ${dis()?'disabled':''}><small>${pos}</small><strong>${raw?esc(boardWeight(raw)):'—'}</strong></button>`;
+            }).join('')}</div><div class="er-columns">${[1,2,3,4,5].map(i=>{const col=preview?.columns.find(x=>x.index===String((n-1)*5+i));const total=col?grossKilograms(col.grossGram):preview?'0.0':'—';return `<div role="group" aria-label="Tổng cột ${i}, ki-lô-gam"><strong>${esc(total)}</strong></div>`}).join('')}</div><footer class="board-total"><strong aria-label="Tổng bảng ${n}: ${esc(grossLabel(board))}">${esc(grossLabel(board))}</strong></footer></section>`);
+            if(n%3===0 || n===sheet.boards){
+                const pageIndex=Math.ceil(n/3);
+                const page=preview?.pages.find(p=>p.index===String(pageIndex));
+                const first=(pageIndex-1)*3+1;
+                const range=first===n ? `Bảng ${n}` : `Bảng ${first} - ${n}`;
+                blocks.push(`<section class="page-total"><div><h2>Tổng Trang ${pageIndex}</h2><small>${range}</small></div><strong>${esc(grossLabel(page))}</strong></section>`);
+            }
         }
         scroller.innerHTML=`<div style="height:${boardOffset(start)}px"></div>${blocks.join('')}<div style="height:${boardOffset(sheet.boards+1)-boardOffset(end+1)}px"></div>`;
     }
@@ -253,7 +261,7 @@ function mirrorBuffer(){
     const display=root.querySelector('#live-entry');
     if(display) display.textContent=digits;
     if(cell){cell.classList.toggle('pending',!!buffer);
-    cell.querySelector('strong').textContent=buffer?buffer.padEnd(3,'·'):sheet.bag(sheet.position)?rawWeightDisplay(sheet.bag(sheet.position).raw).replace(' kg',''):'—';
+    cell.querySelector('strong').textContent=buffer?buffer.padEnd(3,'·'):sheet.bag(sheet.position)?boardWeight(sheet.bag(sheet.position).raw):'—';
     cell.setAttribute('aria-label','Bao '+sheet.position+', '+(buffer?'chưa lưu '+buffer:sheet.bag(sheet.position)?rawWeightDisplay(sheet.bag(sheet.position).raw):'trống'));}
     const status=root.querySelector('#cursor');
     if(status)status.textContent='Bao '+sheet.position+(busy?' · Đang lưu':buffer==='000'?' · Phải lớn hơn 0':buffer?' · Chưa lưu':'');
@@ -264,7 +272,7 @@ function weighHeader() {
         <div class="weigh-nav">${iconButton('list','back','Danh sách phiếu',busy)}<h1>${esc(sheet.label)}</h1>${iconButton('modal','settings','Cài đặt',busy,'settings')}</div>
         <button type="button" class="weigh-summary" data-act="modal" data-value="review"
             aria-describedby="review-action" ${busy?'disabled':''}>
-            <span><strong>${p?esc(kg(p.grossGram)):'—'} <em>kg</em></strong></span>
+            <span><strong>${p?esc(grossKilograms(p.grossGram)):'—'} <em>kg</em></strong></span>
             <span><strong><span id="bag-count">${p?.count??'—'}</span> <em>bao</em></strong></span>
             ${svg('forward')}<span id="review-action" class="sr-only">Mở chi tiết tính toán</span>
         </button>

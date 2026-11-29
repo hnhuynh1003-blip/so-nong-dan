@@ -33,7 +33,11 @@ const {chromium, devices}=require('./.ci/node_modules/playwright-core'), assert=
  assert.ok((await p.locator('.er-columns strong').allTextContents()).every(value=>/^\d+\.\d$/.test(value)));
  await act('slot','77');await act('key','4');await act('key','4');await shot('workspace');await act('key','3');await count(77);await act('hide-keys');await p.locator('.board-scroll').evaluate(el=>el.scrollTop=650);await shot('hidden');const summary=p.locator('.weigh-header .weigh-summary');
  assert.equal(await summary.count(),1);assert.equal(await p.locator('.review-link').count(),0);
- assert.match((await summary.innerText()).replace(/\s+/g,' ').trim(),/^3\.415,1 kg 77 bao Mở chi tiết tính toán$/u);
+ assert.match((await summary.innerText()).replace(/\s+/g,' ').trim(),/^3,415\.1 kg 77 bao Mở chi tiết tính toán$/u);
+ assert.deepEqual(await p.locator('.page-total small').allTextContents(),['Bảng 1 - 3','Bảng 4']);
+ const pageWeights=await p.locator('.page-total strong').allTextContents();
+ assert.ok(pageWeights.every(weight=>/^\d{1,3}(?:,\d{3})*\.\d kg$/.test(weight)));
+ assert.equal(pageWeights.reduce((sum,weight)=>sum+Number(weight.replace(/[, .]|kg/g,'')),0),34151);
  assert.ok(await p.locator('.weigh-header').evaluate(el=>el.offsetHeight<=94));
  await act('modal','review');const review=await p.locator('.review-detail').innerText();for(const x of ['3.415,1 kg','77','10 bao / 1 kg','7,7 kg','3.407,4 kg','7.350 đ/kg','25.044.390 đ'])assert.ok(review.includes(x),x);assert.doesNotMatch(review,/Chênh lệch làm tròn|Khối lượng tính tiền/);await shot('review');await act('close');await act('list');await act('farmer-menu');await act('modal','farmer-edit');await p.locator('[name=label]').fill('Nông hộ Bình An');await p.locator('[name=year]').fill('2027');await tap('form button.er-primary');assert.equal(await p.locator('.farmer-tools').innerText(),'Năm 2027');
  await act('modal','sheet-new');await shot('creation');await p.locator('[name=label]').fill('Ruộng bờ kênh');await tap('form button.er-primary');await count(0);await act('list');assert.equal(await p.locator('.sheet-card').count(),2);await shot('sheets');await act('farmers');await act('modal','farmer-new');await p.locator('[name=label]').fill('Nông hộ Đồng Xanh');await p.locator('[name=year]').fill('2026');await shot('farmer-form');await tap('form button.er-primary');assert.equal(await p.locator('.sheet-card').count(),0);await act('farmers');const card=p.locator('.group-card').first();const text=await card.innerText();assert.match(text,/Tiền đã tính/);assert.match(text,/Còn 1 phiếu chưa tính xong/);assert.match(text,/3.415,1 kg/);assert.doesNotMatch(text,/Đơn giá|Sau bì|1\/2 phiếu/);await shot('farmers');await act('farmer');assert.equal(await p.locator('.sheet-card').count(),2);
@@ -51,8 +55,15 @@ const {chromium, devices}=require('./.ci/node_modules/playwright-core'), assert=
  for(const width of [320,360,390,412,1280]){
  await p.setViewportSize({width,height:800});const result=await p.locator('.weigh-board').first().evaluate(board=>{
  const q=s=>[...board.querySelectorAll(s)];const totals=q('.er-columns strong');
- return {labels:q('.column-headings span').map(e=>e.textContent).join(' '),numbers:totals.map(e=>e.textContent),fit:totals.every(e=>{const b=e.parentNode.getBoundingClientRect(),r=e.getBoundingClientRect();return r.left>=b.left+3.5 && r.right<=b.right-3.5}),bagPadding:q('.er-grid button strong').every(e=>{const c=e.parentNode.getBoundingClientRect(),r=e.getBoundingClientRect();return r.left>=c.left+3.5&&r.right<=c.right-3.5}),height:board.offsetHeight,font:getComputedStyle(totals[0]).fontSize,body:document.documentElement.scrollWidth<=innerWidth}});
- assert.equal(result.labels,'C1 C2 C3 C4 C5');assert.deepEqual(result.numbers,Array(5).fill('499.5'));assert.ok(result.fit && result.body && result.bagPadding,JSON.stringify({width,result}));assert.ok(result.height>=365 && result.height<=390,'board height '+result.height);console.log('PASS 499.5 kg x 5 columns',width,result.font);
+ return {labels:q('.column-headings span').map(e=>e.textContent).join(' '),numbers:totals.map(e=>e.textContent),fit:totals.every(e=>{const b=e.parentNode.getBoundingClientRect(),r=e.getBoundingClientRect();return r.left>=b.left+3.5 && r.right<=b.right-3.5}),bagPadding:q('.er-grid button strong').every(e=>{const c=e.parentNode.getBoundingClientRect(),r=e.getBoundingClientRect();return r.left>=c.left+3.5&&r.right<=c.right-3.5}),height:board.offsetHeight,font:getComputedStyle(totals[0]).fontSize,body:document.documentElement.scrollWidth<=innerWidth
+ && board.parentNode.scrollWidth===board.parentNode.clientWidth,
+ margin:board.getBoundingClientRect().left,
+ gap:getComputedStyle(board.querySelector('.er-grid')).columnGap,
+ total:board.querySelector('.board-total strong').textContent,
+ yellow:getComputedStyle(totals[0].parentNode).backgroundColor}});
+ assert.equal(result.labels,'C1 C2 C3 C4 C5');assert.deepEqual(result.numbers,Array(5).fill('499.5'));assert.ok(result.fit && result.body && result.bagPadding,JSON.stringify({width,result}));assert.equal(result.total,'2,497.5 kg');assert.equal(result.yellow,'rgb(249, 229, 160)');assert.equal(result.gap,'2px');
+ if(width<=412){assert.ok(result.margin>=4&&result.margin<=6);await shot('board-totals-'+width)}
+ assert.ok(result.height>=365 && result.height<=390,'board height '+result.height);console.log('PASS 499.5 kg x 5 columns',width,result.font);
  }
  await p.setViewportSize({width:320,height:800});await p.locator('.board-scroll').evaluate(e=>e.scrollTop=0);await shot('column-totals-320');await act('list');await act('open-sheet');await count(77);
  for(const viewport of [{width:360,height:540},{width:740,height:400}]){
