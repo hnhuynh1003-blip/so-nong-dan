@@ -6,10 +6,11 @@ const {chromium, devices}=require('./.ci/node_modules/playwright-core'), assert=
  const root=process.cwd(), profile=fs.mkdtempSync(path.join(os.tmpdir(),'snd-profile-')); let baseline=true;
  const server=http.createServer((req,res)=>{let f=decodeURIComponent(req.url.split('?')[0]).slice(1)||'index.html';try{let bytes=baseline?cp.execFileSync('git',['show',legacy+':'+f],{stdio:['ignore','pipe','ignore']}):fs.readFileSync(path.join(root,f));res.setHeader('Content-Type',({js:'application/javascript',css:'text/css',html:'text/html',webmanifest:'application/manifest+json'})[f.split('.').pop()]||'application/octet-stream');res.end(bytes)}catch{res.writeHead(404);res.end()}});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;
- let ctx,p;const launch=async(desktop=false)=>{ctx=await chromium.launchPersistentContext(profile,{...(desktop
+ let ctx,p;let desktopMode=false;
+ const launch=async(desktop=false)=>{desktopMode=desktop;ctx=await chromium.launchPersistentContext(profile,{...(desktop
    ? {viewport:{width:1280,height:720}}
-   : {...devices['Pixel 5'],deviceScaleFactor:1,viewport:{width:390,height:881}}),headless:true});p=ctx.pages()[0];p.setDefaultTimeout(6000);p.on('dialog',d=>d.accept());p.on('pageerror',e=>console.error(e))};
- const tap=async(sel)=>{await p.locator(sel+':visible').first().tap();await p.locator('.er-app[aria-busy=false]').waitFor()};
+   : {...devices['Pixel 5'],deviceScaleFactor:1,viewport:{width:390,height:881}}),channel:'chromium',headless:true});p=ctx.pages()[0];p.setDefaultTimeout(6000);p.on('dialog',d=>d.accept());p.on('pageerror',e=>console.error(e))};
+ const tap=async(sel)=>{const target=p.locator(sel+':visible').first();if(desktopMode)await target.click();else await target.tap();await p.locator('.er-app[aria-busy=false]').waitFor()};
  const act=(a,v)=>tap('[data-act="'+a+'"]'+(v?'[data-value="'+v+'"]':''));
  const count=async(n)=>{await p.waitForFunction(n=>document.querySelector('#bag-count')?.textContent===String(n),n)};
  const digits=async(s)=>{for(const d of s)await act('key',d)};

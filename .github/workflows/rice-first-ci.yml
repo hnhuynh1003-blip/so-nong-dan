@@ -56,7 +56,7 @@ jobs:
         working-directory: evidence/mobile-remediation/.ci
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          node node_modules/playwright-core/cli.js install --with-deps --only-shell chromium
+          node node_modules/playwright-core/cli.js install --with-deps chromium
 
       - name: Verify baseline or engineering candidate
         shell: bash
@@ -99,7 +99,7 @@ jobs:
             }
           done
           {
-            echo "Tested source: `$RICE_SOURCE_SHA`"
+            printf 'Tested source: `%s`\n' "$RICE_SOURCE_SHA"
             echo '~~~'
             cat "$RICE_EVIDENCE_DIR/results.txt"
             echo '~~~'
