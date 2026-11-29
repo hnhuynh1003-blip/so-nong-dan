@@ -24,8 +24,9 @@ export async function installLocalVoice() {
 
 export function parseVoice(text) {
     const normalized = text.normalize('NFC').toLocaleLowerCase('vi').trim().replace(/[.!?]$/u, '');
-    const raw = /^[0-9]{3}$/.test(normalized) ? normalized :
-        normalized.split(/\s+/u).map(word => digits.get(word) ?? (/^[0-9]$/.test(word) ? word : '?')).join('');
+    const decimal = normalized.match(/^([0-9]{2})[,.]([0-9])(?:\s*(?:kg|ki lô gam))?$/u);
+    const raw = decimal ? decimal[1]+decimal[2] : /^[0-9]{3}$/.test(normalized) ? normalized :
+        normalized.split(/(?:\s+|[,;]\s*)/u).map(word => digits.get(word) ?? (/^[0-9]$/.test(word) ? word : '?')).join('');
     return /^[0-9]{3}$/.test(raw) && raw !== '000' ? raw : null;
 }
 
@@ -64,15 +65,19 @@ export function listen(local, { onResult, onStatus, onTranscript, onError }) {
         stop();
         callback(value);
     }
-    const timer = setTimeout(() => finish(onError, 'no-speech'), 15000);
+    const timer = setTimeout(() => finish(onError, 'timeout'), 15000);
     mic.onaudiostart = () => { if (!ended) onStatus('Mic đang nghe'); };
     mic.onspeechend = mic.onaudioend = () => { if (!ended) onStatus('Đang xử lý…'); };
     mic.onresult = event => {
         if (ended) return;
-        const changed = Array.from(event.results).slice(event.resultIndex ?? 0);
-        onTranscript(changed.map(item => item[0]?.transcript ?? '').join(' '));
-        const results = changed.filter(item => item.isFinal);
-        if (results.length) finish(onResult, results.length === 1 ? voiceCandidate(results[0]) : null);
+        const results = Array.from(event.results);
+        const transcript = results.map(item => item[0]?.transcript ?? '').join(' ');
+        onTranscript(transcript);
+        if (results.length && results.every(item => item.isFinal)) {
+            const candidate = results.length === 1 ? voiceCandidate(results[0]) : null;
+            const raw = parseVoice(transcript);
+            finish(onResult, candidate ?? (raw ? { raw, trusted:false } : null));
+        }
     };
     mic.onerror = event => finish(onError, event.error);
     mic.onend = () => finish(onError, 'no-speech');

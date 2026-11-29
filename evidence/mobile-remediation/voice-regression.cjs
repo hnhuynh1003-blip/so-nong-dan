@@ -16,11 +16,13 @@ const waitCount = (page,n) => page.waitForFunction(n=>document.querySelector('#b
 const speak = (page, transcripts) => page.evaluate(alts=>window.deliver(alts),transcripts);
 (async()=>{
     const voice = await import(path.resolve('js/rice-first/voice.js'));
+    assert.equal(voice.parseVoice('46,2 kg'),'462');
+    assert.equal(voice.parseVoice('46.2'),'462');
     assert.equal(voice.parseVoice('BỐN sáu hai.'),'462');
     assert.equal(voice.parseVoice('không một hai'),'012');
     assert.equal(voice.parseVoice('ba năm bảy'),'357');
     assert.equal(voice.parseVoice('tám chín bốn'),'894');
-    for(const bad of ['bốn sáu','bốn sáu hai một','bốn sáu hai bảy tám chín','000','46,2','bốn ô hai']) assert.equal(voice.parseVoice(bad),null);
+    for(const bad of ['bốn sáu','bốn sáu hai một','bốn sáu hai bảy tám chín','000','46,22','bốn ô hai']) assert.equal(voice.parseVoice(bad),null);
     await new Promise(r=>server.listen(0,'127.0.0.1',r));
     const browser=await chromium.launch({channel:'chromium'});
     try {
@@ -58,10 +60,15 @@ const speak = (page, transcripts) => page.evaluate(alts=>window.deliver(alts),tr
         await click(page,'voice');
         await page.waitForFunction(()=>window.mic?.processLocally && !!window.mic.onaudiostart);
         const first=[['bốn sáu hai',0.999],['462',0.995]];
+        const height=await page.locator('.voice-dock').evaluate(el=>el.offsetHeight);
         await page.evaluate(()=>{window.firstDelivery=window.deliver;window.deliver([['462',0.999]],false)});
         assert.equal(await locator(page,'voice-confirm').isEnabled(),false);
         assert.equal(await page.evaluate(()=>window.mic.interimResults),true);
         assert.equal(await page.locator('.voice-transcript').innerText(),'462');
+        assert.equal(await page.locator('.voice-weight').innerText(),'46,2 kg');
+        await page.evaluate(()=>window.deliver([['không rõ '.repeat(20),0.4]],false));
+        assert.equal(await page.locator('.voice-dock').evaluate(el=>el.offsetHeight),height);
+        assert.equal(await locator(page,'voice-confirm').isEnabled(),false);
         assert.equal(await page.locator('dialog').count(),0);
         assert.equal(await page.locator('.er-keypad').count(),0);
         assert.ok(await page.locator('.board-scroll').isVisible());
@@ -93,12 +100,12 @@ const speak = (page, transcripts) => page.evaluate(alts=>window.deliver(alts),tr
         await speak(page,[['bốn sáu',0.999],['462',0.998]]);
         assert.equal(await locator(page,'voice-confirm').isEnabled(),false);
         assert.equal(await page.locator('.voice-transcript').innerText(),'bốn sáu');
-        await click(page,'voice-local');
+        await click(page,'voice-retry');
         for(let n=4;n<=5;n++){
             await speak(page,first);
             await waitCount(page,n);
         }
-        assert.match(await page.locator('.voice-position').innerText(),/Bao 6 · Cột 2/);
+        assert.match(await page.locator('.voice-position').innerText(),/Bao 6/);
         assert.equal(await page.evaluate(()=>window.tones),1);
         await page.evaluate(()=>{
             window.stale=window.deliver;
@@ -108,7 +115,7 @@ const speak = (page, transcripts) => page.evaluate(alts=>window.deliver(alts),tr
         });
         await waitCount(page,5);
         await page.evaluate(()=>{delete document.visibilityState;window.dispatchEvent(new Event('focus'))});
-        await click(page,'voice-local');
+        await click(page,'voice-retry');
         await page.evaluate(()=>window.mic.onerror({error:'audio-capture'}));
         assert.match(await page.locator('.voice-status').innerText(),/Mic đang bận/);
         await click(page,'voice-keyboard');
@@ -119,13 +126,18 @@ const speak = (page, transcripts) => page.evaluate(alts=>window.deliver(alts),tr
         await page.reload();
         await waitCount(page,6);
         await click(page,'voice');
-        assert.equal(await locator(page,'voice-online').isEnabled(),true);
-        await click(page,'voice-online');
+        assert.equal(await page.locator('[data-act=voice-online]').count(),0);
+        assert.equal(await page.evaluate(()=>!!window.mic),false);
+        await page.locator('#voice-cloud').check();
+        await page.waitForFunction(()=>window.mic?.processLocally===false);
         await page.evaluate(()=>{window.stale=window.deliver});
         await ctx.setOffline(true);
         await page.evaluate(()=>{window.dispatchEvent(new Event('offline'));window.stale([['462',0.999],['462',0.995]])});
         assert.match(await page.locator('.voice-status').innerText(),/Mất mạng/);
         await waitCount(page,6);
+        await ctx.setOffline(false);
+        await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+        await page.waitForFunction(()=>window.deliver!==window.stale);
         await click(page,'voice-keyboard');
         await click(page,'key','7');
         await click(page,'voice');

@@ -248,3 +248,24 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 @media(max-height:450px) and (orientation:landscape){
     .er-weigh .voice-dock{max-height:100%;width:100%}
 }
+
+.er-weigh .voice-dock {height:min(42dvh,310px);max-height:none}
+.voice-dock .voice-pad {grid-template-rows:44px 1.5em 2.6em minmax(36px,auto) auto 44px}
+.voice-dock .voice-tools {display:flex}
+.voice-transcript {height:2.6em;overflow:auto;line-height:1.25}
+.voice-status {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.voice-options {grid-column:1;grid-row:2 / span 3;align-self:stretch;overflow:auto;background:var(--paper);z-index:1}
+.voice-options label {display:flex;align-items:center;gap:6px;font-size:13px}
+.voice-options input {width:20px;min-height:26px;flex:none}
+.voice-dock:has(.voice-options) :is(.voice-status,.voice-transcript,.voice-weight) {visibility:hidden}
+.voice-dock :is(.voice-status,.voice-transcript,.voice-weight,.voice-submit,.voice-secondary,.voice-pad form) {grid-column:1}
+.voice-dock .voice-status {grid-row:2}
+.voice-dock .voice-transcript {grid-row:3}
+.voice-dock .voice-weight {grid-row:4}
+.voice-dock :is(.voice-submit,.voice-pad form) {grid-row:5}
+.voice-dock .voice-secondary {grid-row:6}
+.ledger-shell .weigh-header {margin-bottom:4px}
+.weigh-summary strong {font-size:clamp(21px,6vw,29px)}
+@media(max-height:450px) and (orientation:landscape){
+    .er-weigh .voice-dock {height:min(92dvh,310px)}
+}

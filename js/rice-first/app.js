@@ -4,7 +4,7 @@ import { groupSnapshot, applyTerms, rawWeightDisplay, errorCode, mass, money, in
 import { riceSheetPreview as sheetPreview, riceGroupPreview as groupPreview } from './calculation.js';
 import { convertMass } from '../modules/shared/exact-arithmetic/index.js';
 import { LocalStore, newIds, jsonClone, materialize } from './store.js';
-import { voiceSupported, localVoiceStatus, installLocalVoice, listen, armSound, savedSound } from './voice.js';
+import { voiceSupported, localVoiceStatus, installLocalVoice, listen, parseVoice, armSound, savedSound } from './voice.js';
 const root = document.getElementById('app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const icon = '<svg class="leaf" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 26C5 10 15 5 27 5c0 13-5 21-18 21M4 30 20 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -28,7 +28,7 @@ catch (e) {
         groupError = message(e);
     } }
 const btn = (act, label, cls = '', disabled = false, value = '', aria = '') => `<button type="button" data-act="${esc(act)}"${value ? ` data-value="${esc(value)}"` : ''}${cls ? ` class="${esc(cls)}"` : ''}${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
-const releaseVersion='2026.11.29.13';
+const releaseVersion='2026.11.29.14';
 let updateFrozen=false;
 let voiceLocal='unavailable', voiceSession=null;
 const voiceErrors={
@@ -36,6 +36,7 @@ const voiceErrors={
     'service-not-allowed':'Thiết bị không cho phép dịch vụ nhận dạng.',
     'audio-capture':'Mic đang bận hoặc không dùng được.',
     'network':'Mất kết nối với dịch vụ nhận dạng.',
+    'timeout':'Hết thời gian nghe. Chạm mic để thử lại.',
     'no-speech':'Chưa nghe được ba chữ số.',
     'language-not-supported':'Thiết bị chưa hỗ trợ tiếng Việt.',
     'aborted':'Mic đã bị ngắt.'
@@ -261,19 +262,20 @@ function weighHeader() {
 function voiceDock() {
     const v=voiceSession;
     const canConfirm=!!v.candidate && !v.paused && !v.saving && !dis();
-    const canStart=!v.stop && !v.saving && !v.installing && (!v.candidate || v.paused);
+    const readyToListen=!v.stop && !v.saving && !v.installing && (!v.candidate || v.paused);
+    const shown=v.candidate ?? v.interim;
     return `<section class="entry-dock voice-dock" aria-label="Cân bằng giọng nói"><div class="voice-pad">
-        <div class="voice-top"><span class="voice-position">Bao ${sheet.position} · Cột ${layout(sheet.position).columnInBoard}</span>
-            ${iconButton('voice-settings','settings','Cài đặt giọng nói',v.saving)}</div>
-        ${v.settings?`<label class="voice-auto"><input type="checkbox" id="voice-auto" ${v.auto?'checked':''}> Tự nhập khi đủ tin cậy</label>`:''}
+        <div class="voice-top"><span class="voice-position">Bao ${sheet.position}</span>
+            <div class="voice-tools">${iconButton('voice-retry','mic','Bắt đầu nghe',!readyToListen)}
+            ${iconButton('voice-settings','settings','Cài đặt giọng nói',v.saving)}</div></div>
+        ${v.settings?`<div class="voice-options">
+            <label><input type="checkbox" id="voice-cloud" ${v.online?'checked':''}> Cho phép trình duyệt gửi âm thanh để nhận dạng trực tuyến</label>
+            <label class="voice-auto"><input type="checkbox" id="voice-auto" ${v.auto?'checked':''}> Tự nhập khi đủ tin cậy</label>
+            ${['downloadable','downloading'].includes(voiceLocal)?btn('voice-install','Tải gói tiếng Việt','',v.installing):''}
+        </div>`:''}
         <p class="voice-status" role="status">${esc(v.status)}</p>
-        <p class="voice-transcript" aria-label="Chữ nhận diện">${esc(v.transcript || '—')}</p>
-        <output class="voice-weight" aria-label="Khối lượng nhận diện">${v.candidate?esc(rawWeightDisplay(v.candidate)):buffer?esc(buffer.padEnd(3,'·')):'—'}</output>
-        ${canStart?`<div class="voice-actions">
-            ${voiceLocal==='available'?btn('voice-local','Nghe tại chỗ') : ''}
-            ${['downloadable','downloading'].includes(voiceLocal)?btn('voice-install','Tải gói tiếng Việt'):''}
-            ${voiceSupported()?btn('voice-online',v.source==='online'?'Nghe lại trực tuyến':'Nghe trực tuyến','',!navigator.onLine):''}
-        </div>${!v.source?'<p class="er-muted">Chế độ trực tuyến có thể gửi âm thanh tới dịch vụ của trình duyệt.</p>':''}`:''}
+        <p class="voice-transcript" aria-label="Chữ nhận diện" title="${esc(v.transcript || '')}">${esc(v.transcript || '—')}</p>
+        <output class="voice-weight" aria-label="Khối lượng nhận diện">${shown?esc(rawWeightDisplay(shown)):buffer?esc(buffer.padEnd(3,'·')):'—'}</output>
         ${v.editing?`<form data-form="voice-number"><label>Ba chữ số<input name="raw" inputmode="numeric" maxlength="3" pattern="[0-9]{3}" required value="${esc(v.edited ?? v.candidate)}"></label><button class="er-primary">Nhập</button></form>`:
             btn('voice-confirm','Nhập','er-primary voice-submit',!canConfirm)}
         <div class="voice-actions voice-secondary">
@@ -562,10 +564,24 @@ function pauseVoice(status) {
     const stop=session.stop;
     session.stop=null;
     session.capture=null;
+    session.interim=null;
     stop?.();
     session.paused=true;
     session.status=status;
     if (!busy && !modal && document.visibilityState==='visible') render();
+}
+
+function startPreferredVoice() {
+    const session=voiceSession;
+    if(!session || session.stop || session.saving || (session.candidate && !session.paused))return;
+    if(!voiceSupported())session.status='Thiết bị thiếu API nhận dạng.';
+    else if(voiceLocal==='available'){listenForBag('local');return;}
+    else if(session.online && navigator.onLine){listenForBag('online');return;}
+    else {
+        session.status=session.online?'Mất mạng.':'Chưa có gói tiếng Việt tại chỗ.';
+        session.settings=!session.online;
+    }
+    render();
 }
 
 function listenForBag(source) {
@@ -580,11 +596,13 @@ function listenForBag(source) {
         render();return;
     }
     session.source=source;
+    session.reconnect=false;
     session.paused=false;
     session.candidate=null;
     session.editing=false;
     session.edited=null;
     session.transcript='';
+    session.interim=null;
     session.audioStarted=false;
     session.status='Đang mở mic…';
     const capture={sheetId:sheet.sheetId,revision:sheet.revisionId,position:sheet.position};
@@ -596,11 +614,15 @@ function listenForBag(source) {
             onTranscript:transcript=>{if(isCurrent()){
                 session.transcript=transcript;
                 const output=root.querySelector('.voice-transcript');
-                if(output)output.textContent=transcript||'—';
+                if(output){output.textContent=transcript||'—';output.title=transcript;}
+                session.interim=parseVoice(transcript);
+                const weight=root.querySelector('.voice-weight');
+                if(weight)weight.textContent=session.interim?rawWeightDisplay(session.interim):buffer?buffer.padEnd(3,'·'):'—';
             }},
             onResult:result=>{
                 if(!isCurrent())return;
                 session.stop=null;
+                session.interim=null;
                 if(!foreground() || dis()) {pauseVoice('Mic tạm dừng. Bấm nghe lại để tiếp tục.');return;}
                 if(!result){session.status='Chưa nghe rõ ba chữ số. Bấm nghe lại.';render();return;}
                 session.candidate=result.raw;
@@ -611,6 +633,13 @@ function listenForBag(source) {
             onError:code=>{
                 if(!isCurrent())return;
                 session.stop=null;
+                session.interim=null;
+                if(source==='local' && ['language-not-supported','service-not-allowed'].includes(code)){
+                    voiceLocal='unavailable';
+                    if(session.online && navigator.onLine){listenForBag('online');return;}
+                    session.settings=true;
+                }
+                session.reconnect=source==='online' && code==='network';
                 session.status=voiceErrors[code] ?? 'Mic gặp lỗi. Bấm nghe lại hoặc dùng bàn phím.';
                 render();
             }
@@ -750,16 +779,13 @@ async function action(a, v) { if (busy || updateFrozen || document.hidden)
     case 'voice':
         if(dis() || !sheet || sheet.bag(sheet.position)) return;
         if(soundOn)armSound();
-        voiceSession={status:voiceSupported()?'Chọn cách nghe':'Trình duyệt thiếu API mic. Dùng bàn phím hoặc mở bằng Chrome.',
-            saved:0,auto:false,transcript:''};
+        voiceSession={status:'',saved:0,auto:false,online:preference('voice-online',false),transcript:''};
         focusCell=true;
-        if(voiceLocal==='available')listenForBag('local');
-        else render();
+        startPreferredVoice();
         break;
-    case 'voice-local':
-    case 'voice-online':
+    case 'voice-retry':
         if(soundOn)armSound();
-        listenForBag(a==='voice-local'?'local':'online');
+        startPreferredVoice();
         break;
     case 'voice-install': {
         const session=voiceSession;
@@ -781,6 +807,7 @@ async function action(a, v) { if (busy || updateFrozen || document.hidden)
         if(voiceSession){voiceSession.settings=!voiceSession.settings;render();}
         break;
     case 'voice-stop':
+        if(voiceSession)voiceSession.reconnect=false;
         pauseVoice('Mic đã dừng.');
         break;
     case 'voice-keyboard': {
@@ -929,7 +956,11 @@ root.addEventListener('input', e=>{
     if(voiceSession && e.target.name==='raw' && e.target.form?.dataset.form==='voice-number')
         voiceSession.edited=e.target.value;
 });
-root.addEventListener('change', e => { const el = e.target; if(el.id==='voice-auto' && voiceSession)voiceSession.auto=el.checked; if(el.name==='group') document.getElementById('group-name').hidden=!!el.value; if (el.id === 'tare-choice') {
+root.addEventListener('change', e => { const el = e.target; if(el.id==='voice-cloud' && voiceSession){
+    voiceSession.online=el.checked;remember('voice-online',el.checked);
+    if(!el.checked && voiceSession.source==='online')pauseVoice('Nhận dạng trực tuyến đã tắt.');
+    if(el.checked && !voiceSession.stop){voiceSession.settings=false;startPreferredVoice();}
+} if(el.id==='voice-auto' && voiceSession)voiceSession.auto=el.checked; if(el.name==='group') document.getElementById('group-name').hidden=!!el.value; if (el.id === 'tare-choice') {
     document.getElementById('tare-fields').hidden = el.value !== 'custom';
 } if (el.id === 'sheet-select')
     void selectSheet(el.value).catch(e => { error = message(e); render(); }); if (el.id === 'backup-input' && el.files?.[0]) {
@@ -996,7 +1027,13 @@ window.addEventListener('storage',async event=>{
     head=next;buffer='';refreshModels();recoverSession();render();
 });
 window.addEventListener('offline',()=>{
-    if(voiceSession?.source==='online')pauseVoice('Mất mạng. Có thể tiếp tục bằng bàn phím.');
+    if(voiceSession?.source==='online' && voiceSession.stop){
+        voiceSession.reconnect=true;
+        pauseVoice('Mất mạng.');
+    }
+});
+window.addEventListener('online',()=>{
+    if(voiceSession?.online && voiceSession.reconnect && foreground())startPreferredVoice();
 });
 window.addEventListener('blur',stepAside);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')stepAside();else resumeWriter(true)});
