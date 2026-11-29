@@ -25,7 +25,7 @@ catch (e) {
         groupError = message(e);
     } }
 const btn = (act, label, cls = '', disabled = false, value = '', aria = '') => `<button type="button" data-act="${esc(act)}"${value ? ` data-value="${esc(value)}"` : ''}${cls ? ` class="${esc(cls)}"` : ''}${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
-const releaseVersion='2026.11.29.8';
+const releaseVersion='2026.11.29.9';
 let updateFrozen=false, voiceStarting=false, voiceSaving=false;
 const foreground=()=>document.visibilityState==='visible' && document.hasFocus();
 const dis = () => busy || !writable || updateFrozen;
@@ -152,7 +152,7 @@ function renderList() {
     });
     return '<div class="list-heading"><h2>Nông dân</h2>'+btn('modal','＋ Thêm nông dân','er-primary',dis(),'farmer-new')+'</div>'+(cards.join('')||'<p class="empty-list">Chưa có nông dân.</p>');
 }
-let boardScroll=0, firstBoard=0, lastBoard=0;
+let boardScroll=0, firstBoard=0, lastBoard=0, renderedBoardHeight=0;
 const pageHeight=36;
 function renderBoards(scroller, reveal=false) {
     const geometry=getComputedStyle(scroller);
@@ -169,8 +169,8 @@ function renderBoards(scroller, reveal=false) {
     }
     const near=Math.floor(boardScroll/(boardHeight*3+pageHeight))*3+1;
     const start=Math.max(1,near-2), end=Math.min(sheet.boards,near+Math.ceil(scroller.clientHeight/boardHeight)+4);
-    if(start!==firstBoard || end!==lastBoard || !scroller.firstChild){
-        firstBoard=start;lastBoard=end;
+    if(start!==firstBoard || end!==lastBoard || boardHeight!==renderedBoardHeight || !scroller.firstChild){
+        firstBoard=start;lastBoard=end;renderedBoardHeight=boardHeight;
         const blocks=[];
         for(let n=start;n<=end;n++){
             const board=preview?.boards.find(x=>x.index===String(n));
@@ -421,6 +421,11 @@ else {
     if (buffer.length >= 3)
         return;
     buffer += k;
+    const scroller=root.querySelector('.board-scroll');
+    if(scroller){
+        boardScroll=scroller.scrollTop;
+        renderBoards(scroller,true);
+    }
 } saveSession(); if (validRaw(buffer) && sheet.bag(sheet.position)) {modal='edit';render();return;}
 if (validRaw(buffer) && !sheet.bag(sheet.position)) {
     await commitRaw(buffer);
