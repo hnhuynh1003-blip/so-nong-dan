@@ -4,13 +4,13 @@ import { groupSnapshot, applyTerms, rawWeightDisplay, errorCode, mass, money, in
 import { riceSheetPreview as sheetPreview, riceGroupPreview as groupPreview } from './calculation.js';
 import { convertMass } from '../modules/shared/exact-arithmetic/index.js';
 import { LocalStore, newIds, jsonClone, materialize } from './store.js';
-import { voiceAvailable, listen, parseVoice, armSound, savedSound } from './voice.js';
+import { voiceSupported, localVoiceStatus, installLocalVoice, listen, armSound, savedSound } from './voice.js';
 const root = document.getElementById('app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const icon = '<svg class="leaf" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 26C5 10 15 5 27 5c0 13-5 21-18 21M4 30 20 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const errMap = { EXCESS_TARE: 'Bì vượt tổng gộp. Kiểm tra lại trừ bì.', INVALID_RAW: 'Nhập đúng 3 số, khác 000.', INVALID_TARE_KG: 'Kg bì phải lớn hơn 0, tối đa 3 số lẻ.', INVALID_POSITIVE_INTEGER: 'Nhập số nguyên dương, tối đa 12 chữ số.', BUFFER_PENDING: 'Ghi hoặc xóa số đang nhập trước.', STALE_WRITER_OR_VERSION: 'Phiên nhập đã thay đổi. Mở lại để kiểm tra, không nhập trùng.', OUTCOME_UNKNOWN_REOPEN: 'Chưa xác định kết quả ghi. Mở lại và đối chiếu bao trước khi nhập tiếp.', INVALID_GROUP: 'Nhập tên nhóm và năm gồm 4 chữ số.', INVALID_LABEL: 'Nhập tên phiếu.', RESOURCE_LIMIT: 'Đã đạt giới hạn kỹ thuật. Không tự chia phiếu.', UNDO_CREATE_BLOCKED: 'Chỉ hoàn tác tạo nhóm/phiếu còn trống.', VOICE_OFFLINE_UNAVAILABLE: 'Thiết bị chưa hỗ trợ nhận dạng tiếng Việt tại chỗ.' };
 const message = (e) => errMap[errorCode(e)] ?? (e instanceof Error ? errMap[e.message] ?? e.message : String(e));
-let store, head, ledger, mode = 'practice', writable = false, busy = false, buffer = '', error = '', notice = '', modal = '', formDraft = {}, preview = null, groupResult = null, calcError = '', groupError = '', offlineReady = false, voiceOK = false, voiceStop = null, voiceQueue = [], history = [], selectedHistory = null, backup = null, backupFile = '', soundOn = true, archives = [];
+let store, head, ledger, mode = 'practice', writable = false, busy = false, buffer = '', error = '', notice = '', modal = '', formDraft = {}, preview = null, groupResult = null, calcError = '', groupError = '', offlineReady = false, history = [], selectedHistory = null, backup = null, backupFile = '', soundOn = true, archives = [];
 let selected, sheet, destruction;
 const scopeLabel = scope => scope === 'practice' ? 'dữ liệu thực hành' : 'dữ liệu thật';
 const state = () => head.state;
@@ -28,8 +28,18 @@ catch (e) {
         groupError = message(e);
     } }
 const btn = (act, label, cls = '', disabled = false, value = '', aria = '') => `<button type="button" data-act="${esc(act)}"${value ? ` data-value="${esc(value)}"` : ''}${cls ? ` class="${esc(cls)}"` : ''}${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
-const releaseVersion='2026.11.29.11';
-let updateFrozen=false, voiceStarting=false, voiceSaving=false;
+const releaseVersion='2026.11.29.12';
+let updateFrozen=false;
+let voiceLocal='unavailable', voiceSession=null;
+const voiceErrors={
+    'not-allowed':'Mic chưa được cấp quyền.',
+    'service-not-allowed':'Thiết bị không cho phép dịch vụ nhận dạng.',
+    'audio-capture':'Mic đang bận hoặc không dùng được.',
+    'network':'Mất kết nối với dịch vụ nhận dạng.',
+    'no-speech':'Chưa nghe được ba chữ số.',
+    'language-not-supported':'Thiết bị chưa hỗ trợ tiếng Việt.',
+    'aborted':'Mic đã bị ngắt.'
+};
 const foreground=()=>document.visibilityState==='visible' && document.hasFocus();
 const dis = () => busy || !writable || updateFrozen;
 function fenced(operation) {
@@ -249,7 +259,7 @@ function weighHeader() {
     </header>`;
 }
 function weigh() {
-    return `<div class="board-scroll" aria-label="Các bảng cân" tabindex="0"></div>${keyboardOpen?`<section class="entry-dock"><div class="entry-tools"><div class="live-entry"><small id="cursor">Bao ${sheet.position}</small><output id="live-entry" aria-label="Số đang nhập"></output></div>${sheet.bag(sheet.position)?btn('delete','Xóa bao','context-delete',dis()||!!buffer):''}${iconButton('hide-keys','hide','Ẩn bàn phím')}</div><div class="er-keypad">${[1,2,3,4,5,6,7,8,9].map(n=>btn('key',String(n),'digit',dis(),String(n))).join('')}${iconButton('voice','mic',voiceOK?'Nhập giọng nói':'Giọng nói ngoại tuyến chưa khả dụng',dis()||!voiceOK||!!buffer||!!sheet.bag(sheet.position))}${btn('key','0','digit',dis(),'0')}${iconButton('key','erase','Xóa một số',dis(),'⌫')}</div></section>`:''}`;
+    return `<div class="board-scroll" aria-label="Các bảng cân" tabindex="0"></div>${keyboardOpen?`<section class="entry-dock"><div class="entry-tools"><div class="live-entry"><small id="cursor">Bao ${sheet.position}</small><output id="live-entry" aria-label="Số đang nhập"></output></div>${sheet.bag(sheet.position)?btn('delete','Xóa bao','context-delete',dis()||!!buffer):''}${iconButton('hide-keys','hide','Ẩn bàn phím')}</div><div class="er-keypad">${[1,2,3,4,5,6,7,8,9].map(n=>btn('key',String(n),'digit',dis(),String(n))).join('')}${iconButton('voice','mic',voiceSupported()?'Nhập giọng nói':'Trình duyệt chưa hỗ trợ giọng nói',dis()||!voiceSupported()||!!buffer||!!sheet.bag(sheet.position))}${btn('key','0','digit',dis(),'0')}${iconButton('key','erase','Xóa một số',dis(),'⌫')}</div></section>`:''}`;
 }
 function field(name, label, value, max = 100, inputMode = 'text') { return `<label>${esc(label)}<input name="${esc(name)}" value="${esc(value)}" maxlength="${max}" inputmode="${inputMode}"></label>`; }
 function dialogContents() {
@@ -350,10 +360,35 @@ function dialogContents() {
             title = 'Kiểm tra bản sao';
             body = `<p>${esc(backupFile)}</p><p>Checksum và lịch sử hợp lệ · ${backup?.payload.version ?? 0} thao tác · ${backup?.payload.state.ledger.groups.length ?? 0} nhóm.</p><p class="er-warning">Khôi phục sẽ thay kho đang mở bằng thế hệ mới; bản cũ được giữ trong DB. Nên tải bản sao kho hiện tại trước.</p>${btn('backup', 'Tải bản sao hiện tại', 'er-wide', busy)}${btn('restore', 'Xác nhận khôi phục', 'er-primary er-wide', dis())}`;
             break;
-        case 'voice':
-            title = 'Xác nhận số nhận dạng';
-            body = `<p>${voiceQueue.map(x => esc(rawWeightDisplay(x))).join(' · ')}</p><p>Kiểm tra từng số trước khi ghi. Không tự sửa số.</p>${btn('voice-confirm', 'Đúng, ghi lần lượt', 'er-primary er-wide', dis() || !voiceQueue.length)}${btn('close', 'Không đúng · Hủy', 'er-wide')}`;
+        case 'voice': {
+            title = 'Cân bằng giọng nói';
+            const session=voiceSession;
+            const candidate=session.candidate;
+            const manual=session.editing;
+            body=`<div class="voice-pad">
+                <p class="voice-status" role="status">${esc(session.status)}</p>
+                <p class="voice-position">Bao ${sheet.position} · Cột ${layout(sheet.position).columnInBoard}</p>
+                <output class="voice-weight" aria-label="Khối lượng nhận diện">${candidate?esc(rawWeightDisplay(candidate)):'—'}</output>
+                ${session.source ? `<p class="voice-scope">${session.source==='local'?'Tại chỗ':'Trực tuyến'} · ${session.saved} bao đã lưu</p>` : ''}
+                ${!session.stop && !session.saving && !session.installing && !candidate ? `<div class="voice-actions">
+                    ${voiceLocal==='available' ? btn('voice-local','Nghe tại chỗ','er-primary') : ''}
+                    ${['downloadable','downloading'].includes(voiceLocal) ? btn('voice-install','Tải gói tiếng Việt') : ''}
+                    ${session.source==='online' ? btn('voice-online','Nghe lại trực tuyến','er-primary',!navigator.onLine) :
+                      !session.source ? btn('voice-online','Dùng nhận dạng trực tuyến','',!navigator.onLine) : ''}
+                </div>${!session.source ? '<p class="er-muted">Khi dùng trực tuyến, trình duyệt có thể gửi âm thanh tới dịch vụ nhận dạng.</p>' : ''}` : ''}
+                <label class="voice-auto"><input type="checkbox" id="voice-auto" ${session.auto?'checked':''} ${session.saving?'disabled':''}>
+                    Tự nhập khi đủ tin cậy</label>
+                ${manual ? `<form data-form="voice-number">
+                    <label>Ba chữ số<input name="raw" inputmode="numeric" maxlength="3" pattern="[0-9]{3}" required value="${esc(candidate)}"></label>
+                    <button class="er-primary">Nhập</button>
+                </form>` : `<div class="voice-actions">
+                    ${btn('voice-confirm','Nhập','er-primary',!candidate||session.saving)}
+                    ${btn('voice-edit','Sửa số','',!candidate||session.saving)}
+                </div>`}
+                <div class="voice-actions">${btn('voice-stop','Dừng','',session.saving)}${btn('voice-keyboard','Dùng bàn phím','',session.saving)}</div>
+            </div>`;
             break;
+        }
         default: return '';
     }
     return `<dialog id="modal" aria-labelledby="modal-title"><header class="er-dialog-head"><h2 id="modal-title">${esc(title)}</h2>${btn('close', '×', '', busy, '', 'Đóng')}</header><div class="er-dialog-body">${error ? `<p class="er-error" role="alert">${esc(error)}</p>` : ''}${body}</div></dialog>`;
@@ -377,7 +412,7 @@ function render() {
         else d.setAttribute('open', '');
         d.addEventListener('cancel', e => { e.preventDefault(); if (!busy) {
             modal = '';
-            voiceQueue = [];
+            stopVoice();
             render();
         } });
     }
@@ -444,6 +479,7 @@ async function changeMode(m, resume=false) { if (busy || updateFrozen)
     }
     catch { }
     modal = '';
+    stopVoice();
     destruction = null;
     buffer = '';
     notice = 'Đã đọc dữ liệu trên thiết bị';
@@ -519,23 +555,104 @@ finally {
     render();
 } }
 async function openHistory() { guard(); history = await store.journal(head); modal = 'history'; render(); }
-async function startVoice() { guard(); if (dis() || !sheet || sheet.bag(sheet.position))
-    throw Error('Chọn ô trống trước'); armSound(); soundOn = true; notice = 'Đang nghe tại chỗ…'; render(); try {
-    voiceStop = await listen(text => { voiceStop = null; const parsed = parseVoice(text); if (!parsed) {
-        error = 'Không nhận dạng được chuỗi 3 chữ số. Nhập tay.';
-        render();
-        return;
-    } voiceQueue = parsed; modal = 'voice'; render(); }, e => { voiceStop = null; error = 'Không nghe được: ' + e; render(); });
+function stopVoice() {
+    const session=voiceSession;
+    voiceSession=null;
+    session?.stop?.();
 }
-catch (e) {
-    voiceStop = null;
-    throw e;
-} }
+
+function pauseVoice(status) {
+    const session=voiceSession;
+    if (!session) return;
+    const stop=session.stop;
+    session.stop=null;
+    session.capture=null;
+    stop?.();
+    session.candidate=null;
+    session.editing=false;
+    session.paused=true;
+    session.status=status;
+    if (!busy && modal==='voice') render();
+}
+
+function listenForBag(source) {
+    const session=voiceSession;
+    if(!session || session.stop || session.saving || dis() || !foreground() || !sheet) return;
+    if(sheet.bag(sheet.position)){
+        session.status='Ô kế tiếp đã có bao. Chọn ô trống bằng bàn phím.';
+        render();return;
+    }
+    if(source==='online' && !navigator.onLine){
+        session.status='Đang ngoại tuyến. Dùng bàn phím hoặc nhận dạng tại chỗ.';
+        render();return;
+    }
+    session.source=source;
+    session.paused=false;
+    session.candidate=null;
+    session.editing=false;
+    session.status='Đang mở mic…';
+    const capture={sheetId:sheet.sheetId,revision:sheet.revisionId,position:sheet.position};
+    session.capture=capture;
+    const isCurrent=()=>voiceSession===session && session.capture===capture && !session.paused;
+    try {
+        session.stop=listen(source==='local',{
+            onStatus:()=>{if(isCurrent()){session.status='Mic đang nghe';render()}},
+            onResult:result=>{
+                if(!isCurrent())return;
+                session.stop=null;
+                if(!foreground() || dis()) {pauseVoice('Mic tạm dừng. Bấm nghe lại để tiếp tục.');return;}
+                if(!result){session.status='Cần đúng ba chữ số cho một bao. Bấm nghe lại.';render();return;}
+                session.candidate=result.raw;
+                session.status='Kiểm tra số vừa nghe';
+                if(session.auto && result.trusted) void saveVoiceBag(result.raw);
+                else render();
+            },
+            onError:code=>{
+                if(!isCurrent())return;
+                session.stop=null;
+                session.status=voiceErrors[code] ?? 'Mic gặp lỗi. Bấm nghe lại hoặc dùng bàn phím.';
+                render();
+            }
+        });
+    } catch(error) {
+        session.status=message(error);
+    }
+    render();
+}
+
+async function saveVoiceBag(raw) {
+    const session=voiceSession;
+    const capture=session?.capture;
+    if(!capture || session.saving || session.paused || dis() || !foreground() || !session.candidate) return;
+    if(!validRaw(raw)){session.status='Nhập đúng ba chữ số, khác 000.';render();return;}
+    if(sheet?.sheetId!==capture.sheetId || sheet.revisionId!==capture.revision ||
+        sheet.position!==capture.position || sheet.bag(sheet.position)){
+        pauseVoice('Vị trí bao đã đổi. Kiểm tra lại trước khi cân tiếp.');return;
+    }
+    session.saving=true;
+    session.candidate=null;
+    session.editing=false;
+    session.status='Đang lưu bao…';
+    focusCell=true;
+    const nextCount=session.saved+1;
+    const ok=await mutate('Ghi bao',(l,s)=>{
+        const activeSheet=active(l,s);
+        activeSheet.setVolatileBuffer(raw);
+        activeSheet.commitNew();
+        s.lastCreation=null;
+    },true,nextCount%5===0,false);
+    if(voiceSession!==session)return;
+    session.saving=false;
+    if(ok)session.saved=nextCount;
+    if(ok && !session.paused && foreground())listenForBag(session.source);
+    else {
+        session.status=ok?'Đã lưu. Mic tạm dừng.':'Chưa xác nhận lưu. Kiểm tra phiếu trước khi nhập lại.';
+        render();
+    }
+}
+
 async function action(a, v) { if (busy || updateFrozen || document.hidden)
-    return; error = ''; if (voiceStop && a !== 'close') {
-    voiceStop();
-    voiceStop = null;
-} switch (a) {
+    return; error = ''; switch (a) {
     case 'farmer-menu':
     case 'sheet-menu': {
         const farmer=currentFarmer();
@@ -569,9 +686,7 @@ async function action(a, v) { if (busy || updateFrozen || document.hidden)
         break;
     case 'close':
         modal = '';
-        voiceQueue = [];
-        voiceStop?.();
-        voiceStop = null;
+        stopVoice();
         render();
         break;
     case 'key':
@@ -630,34 +745,42 @@ async function action(a, v) { if (busy || updateFrozen || document.hidden)
             armSound();
         render();
         break;
-    case 'voice-check':
-        voiceOK = await voiceAvailable();
-        notice = voiceOK ? 'Nhận dạng tại chỗ khả dụng' : 'Không có gói tiếng Việt tại chỗ';
-        if (!voiceOK)
-            error = notice;
-        render();
-        break;
     case 'voice':
-        voiceStarting=true;try{await startVoice()}finally{voiceStarting=false}
+        guard();
+        if(dis() || !sheet || sheet.bag(sheet.position) || !voiceSupported()) return;
+        if(soundOn)armSound();
+        voiceSession={status:'Chọn cách nghe',saved:0,auto:false};
+        modal='voice';
+        if(voiceLocal==='available')listenForBag('local');
+        else render();
         break;
-    case 'voice-confirm': {
-        voiceSaving=true;try{const q = [...voiceQueue];
-        modal = '';
-        voiceQueue = [];
-        for (const raw of q) {
-            if (!sheet || sheet.bag(sheet.position)) {
-                error = 'Dừng: vị trí kế tiếp đã có bao.';
-                render();
-                break;
-            }
-            buffer = raw;
-            const ok = await commitRaw(raw);
-            if (!ok)
-                break;
-        }
-        } finally {voiceSaving=false}
+    case 'voice-local':
+    case 'voice-online':
+        if(soundOn)armSound();
+        listenForBag(a==='voice-local'?'local':'online');
         break;
+    case 'voice-install': {
+        const session=voiceSession;
+        if(!session || session.installing)return;
+        session.installing=true;session.status='Đang tải gói tiếng Việt…';render();
+        try {voiceLocal=await installLocalVoice()} catch {voiceLocal='unavailable'}
+        if(voiceSession!==session)return;
+        session.installing=false;
+        session.status=voiceLocal==='available'?'Đã có gói tiếng Việt tại chỗ.':'Thiết bị chưa cài được gói tiếng Việt.';
+        render();break;
     }
+    case 'voice-edit':
+        if(voiceSession?.candidate){voiceSession.editing=true;render();root.querySelector('[name=raw]')?.select()}
+        break;
+    case 'voice-confirm':
+        await saveVoiceBag(voiceSession?.candidate);
+        break;
+    case 'voice-stop':
+    case 'voice-keyboard':
+        stopVoice();
+        modal='';
+        if(a==='voice-keyboard')keyboardOpen=true;
+        render();break;
     case 'switch':
         farmerId=null;listOpen=true;
         await changeMode(v);
@@ -734,7 +857,7 @@ async function confirmDestruction() {
         busy=true;render();
         try {
             head=await fenced(()=>store.reset(head));
-            buffer='';formDraft={};backup=null;backupFile='';history=[];archives=[];selectedHistory=null;voiceQueue=[];
+            buffer='';formDraft={};backup=null;backupFile='';history=[];archives=[];selectedHistory=null;stopVoice();
             farmerId=null;listOpen=true;keyboardOpen=true;boardScroll=0;
             try {localStorage.removeItem('snd-ui-terms-'+mode)}catch{}
             refreshModels();loadDates();
@@ -761,7 +884,7 @@ async function confirmDestruction() {
     }
 }
 root.addEventListener('submit', e => { const f = e.target; if (!f.dataset.form || busy || updateFrozen || document.hidden)
-    return; e.preventDefault(); const d = Object.fromEntries(Array.from(new FormData(f), ([k, v]) => [k, String(v)])); formDraft = d; void (async () => { if(f.dataset.form==='destroy'){if(d.ack==='on')await confirmDestruction();return;} guard(); if (f.dataset.form === 'prices') {
+    return; e.preventDefault(); const d = Object.fromEntries(Array.from(new FormData(f), ([k, v]) => [k, String(v)])); formDraft = d; void (async () => { if(f.dataset.form==='voice-number'){await saveVoiceBag(d.raw);return;} if(f.dataset.form==='destroy'){if(d.ack==='on')await confirmDestruction();return;} guard(); if (f.dataset.form === 'prices') {
     const prices=d.prices.split(',').map(x=>x.trim()).filter(Boolean);
     if(prices.some(x=>!(/^[1-9][0-9]{0,11}$/).test(x))) throw Error('Đơn giá phải là số nguyên dương.');
     remember('prices',[...new Set(prices)]); modal='settings';render();
@@ -792,7 +915,7 @@ else if (f.dataset.form === 'jump') {
         throw Error('Trang không hợp lệ');
     await mutate('Đến trang', (l, s) => active(l, s).selectBoard((Number(d.page) - 1) * 3 + 1));
 } })().catch(e => { error = message(e); render(); }); });
-root.addEventListener('change', e => { const el = e.target; if(el.name==='group') document.getElementById('group-name').hidden=!!el.value; if (el.id === 'tare-choice') {
+root.addEventListener('change', e => { const el = e.target; if(el.id==='voice-auto' && voiceSession)voiceSession.auto=el.checked; if(el.name==='group') document.getElementById('group-name').hidden=!!el.value; if (el.id === 'tare-choice') {
     document.getElementById('tare-fields').hidden = el.value !== 'custom';
 } if (el.id === 'sheet-select')
     void selectSheet(el.value).catch(e => { error = message(e); render(); }); if (el.id === 'backup-input' && el.files?.[0]) {
@@ -809,7 +932,7 @@ root.addEventListener('change', e => { const el = e.target; if(el.name==='group'
         render();
     } })().catch(e => { backup = null; error = 'Bản sao không hợp lệ: ' + message(e); render(); });
 } });
-window.addEventListener('keydown', e => { if (!head || listOpen || state().route !== 'weigh' || modal || dis() || voiceStop || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target?.matches('input,select,textarea,[contenteditable]'))
+window.addEventListener('keydown', e => { if (!head || listOpen || state().route !== 'weigh' || modal || dis() || voiceSession || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target?.matches('input,select,textarea,[contenteditable]'))
     return; let job = null; if (/^[0-9]$/.test(e.key))
     job = key(e.key);
 else if (e.key === 'Backspace')
@@ -845,6 +968,7 @@ function resumeWriter(check=false){
 function stepAside(){
     if(!head)return;
     writable=false;needsForegroundClaim=true;
+    pauseVoice('Mic tạm dừng vì ứng dụng mất tiêu điểm.');
     if(!busy)void store.release(head).catch(()=>{});
 }
 // A passive window follows the acknowledged session without ever claiming a writer epoch.
@@ -855,13 +979,16 @@ window.addEventListener('storage',async event=>{
     if(!next || head!==expected || foreground() || writable || busy || modal)return;
     head=next;buffer='';refreshModels();recoverSession();render();
 });
+window.addEventListener('offline',()=>{
+    if(voiceSession?.source==='online')pauseVoice('Mất mạng. Có thể tiếp tục bằng bàn phím.');
+});
 window.addEventListener('blur',stepAside);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')stepAside();else resumeWriter(true)});
 window.addEventListener('focus',()=>resumeWriter(true));
 window.addEventListener('pagehide',stepAside);
 window.addEventListener('pageshow',e=>{if(e.persisted)resumeWriter(true)});
 document.addEventListener('pointerdown',()=>resumeWriter(),{capture:true});
-window.addEventListener('beforeunload', e => { if (busy || buffer || voiceStop) {
+window.addEventListener('beforeunload', e => { if (busy || buffer || voiceSession?.stop) {
     e.preventDefault();
     e.returnValue = '';
 } });
@@ -884,12 +1011,14 @@ async function init() { try {
                 if(head===expected){writable=false;needsForegroundClaim=false;}
             });
         }},3000);
-    void voiceAvailable().then(v => { voiceOK = v; if (v && !busy && !modal)
-        render(); });
+    void localVoiceStatus().then(status => {
+        voiceLocal=status;
+        if(modal==='voice' && !voiceSession?.source && !busy)render();
+    });
     if ('serviceWorker' in navigator) {
         const workers=navigator.serviceWorker;
         let token='',registration,initialController=workers.controller;
-        const safe=()=>!!head && !busy && !buffer && !modal && !voiceStop && !voiceStarting && !voiceSaving && !voiceQueue.length;
+        const safe=()=>!!head && !busy && !buffer && !modal && !voiceSession;
         const offer=()=>{if(workers.controller && registration?.active && registration.waiting && registration.waiting!==registration.active && safe() && !updateFrozen)registration.waiting.postMessage({type:'offer-update'})};
         workers.addEventListener('message',event=>{
             const data=event.data;

@@ -222,3 +222,13 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 
 .entry-tools .icon-button[data-act=hide-keys] {width:56px;height:52px;color:var(--deep);background:var(--selected);border-radius:9px}
 .entry-tools [data-act=hide-keys] svg {width:26px;height:26px}
+
+.voice-pad {display:grid;gap:10px}
+.voice-pad p {margin:0}
+.voice-status {font-weight:650;color:var(--deep)}
+.voice-position,.voice-scope {color:var(--muted);font-size:14px}
+.voice-weight {padding:10px 14px;border-radius:9px;background:var(--selected);color:var(--deep);font-size:clamp(36px,13vw,58px);font-weight:750}
+.voice-actions {display:flex;flex-wrap:wrap;gap:8px}
+.voice-actions button {flex:1}
+.voice-pad .voice-auto {display:flex;align-items:center}
+.voice-auto input {width:22px;min-height:24px;flex:none}

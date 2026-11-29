@@ -97,6 +97,7 @@ jobs:
           run_suite update "$test_dir/update-regression.cjs"
           if [[ "$GITHUB_REF_NAME" == "engineering/rice-mobile-v1" ]]; then
             run_suite data "$test_dir/data-regression.cjs"
+            run_suite voice "$test_dir/voice-regression.cjs"
           fi
           for width in 320 360 390 412 1280; do
             test -s "$RICE_EVIDENCE_DIR/screenshots/workspace-$width.png" || {

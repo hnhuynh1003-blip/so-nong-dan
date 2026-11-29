@@ -1,0 +1,124 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { chromium, devices } = require('./.ci/node_modules/playwright-core');
+const server = http.createServer((req, res) => {
+    const file = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
+    try {
+        res.setHeader('Content-Type', {js:'application/javascript', css:'text/css', html:'text/html'}[file.split('.').pop()] || 'application/octet-stream');
+        res.end(fs.readFileSync(file));
+    } catch { res.writeHead(404).end(); }
+});
+const locator = (page, act, value) => page.locator(`[data-act="${act}"]${value ? `[data-value="${value}"]` : ''}:visible`).first();
+const click = (page,act,value) => locator(page,act,value).click();
+const waitCount = (page,n) => page.waitForFunction(n=>document.querySelector('#bag-count')?.textContent===String(n),n);
+const speak = (page, transcripts) => page.evaluate(alts=>window.deliver(alts),transcripts);
+(async()=>{
+    const voice = await import(path.resolve('js/rice-first/voice.js'));
+    assert.equal(voice.parseVoice('BỐN sáu hai.'),'462');
+    assert.equal(voice.parseVoice('không một hai'),'012');
+    assert.equal(voice.parseVoice('ba năm bảy'),'357');
+    assert.equal(voice.parseVoice('tám chín bốn'),'894');
+    for(const bad of ['bốn sáu','bốn sáu hai một','bốn sáu hai bảy tám chín','000','46,2','bốn ô hai']) assert.equal(voice.parseVoice(bad),null);
+    await new Promise(r=>server.listen(0,'127.0.0.1',r));
+    const browser=await chromium.launch({channel:'chromium'});
+    try {
+        const ctx=await browser.newContext({...devices['Pixel 5'],deviceScaleFactor:1,viewport:{width:390,height:844}});
+        await ctx.addInitScript(()=>{
+            window.tones=0;
+            const orig=OscillatorNode.prototype.start;
+            OscillatorNode.prototype.start=function(...args){window.tones++;return orig.apply(this,args)};
+            window.sndPack=localStorage.getItem('test-no-local')?'unavailable':'available';
+            window.SpeechRecognition=class {
+                processLocally=false;
+                static async available(){return window.sndPack}
+                start(){
+                    window.mic=this;
+                    const result=this.onresult;
+                    window.deliver=(alternatives, final=true)=>{
+                        const r=alternatives.map(([transcript,confidence])=>({transcript,confidence}));
+                        r.isFinal=final;
+                        result({results:[r],resultIndex:0});
+                    };
+                    queueMicrotask(()=>this.onaudiostart?.());
+                }
+                abort(){this.aborted=true}
+            };
+        });
+        const page=await ctx.newPage();
+        await page.goto('http://127.0.0.1:'+server.address().port);
+        await click(page,'modal','farmer-new');
+        await page.locator('[name=label]').fill('Nông hộ thử mic');
+        await page.locator('form button.er-primary').click();
+        await click(page,'modal','sheet-new');
+        await page.locator('form button.er-primary').click();
+        await waitCount(page,0);
+        await ctx.setOffline(true);
+        await click(page,'voice');
+        await page.waitForFunction(()=>window.mic?.processLocally && !!window.mic.onaudiostart);
+        const first=[['bốn sáu hai',0.999],['462',0.995]];
+        await page.evaluate(()=>{window.firstDelivery=window.deliver;window.deliver([['462',0.999]],false)});
+        assert.equal(await locator(page,'voice-confirm').isEnabled(),false);
+        await speak(page,first);
+        assert.equal(await page.locator('.voice-weight').innerText(),'46,2 kg');
+        await page.screenshot({path:path.join(process.env.RICE_EVIDENCE_DIR,'screenshots','voice-confirm-390.png')});
+        await click(page,'voice-confirm');
+        await waitCount(page,1);
+        await page.evaluate(()=>window.firstDelivery([['462',0.999]]));
+        await speak(page,[['bốn ba hai',0.96]]);
+        await click(page,'voice-edit');
+        await page.locator('[name=raw]').fill('000');
+        await page.locator('form[data-form=voice-number] button').click();
+        await waitCount(page,1);
+        await page.locator('[name=raw]').fill('432');
+        await page.locator('form[data-form=voice-number] button').click();
+        await waitCount(page,2);
+        await page.locator('#voice-auto').check();
+        await speak(page,[['462',0.999],['463',0.99]]);
+        assert.equal(await locator(page,'voice-confirm').isEnabled(),true);
+        await waitCount(page,2);
+        await click(page,'voice-confirm');
+        await waitCount(page,3);
+        await speak(page,[['bốn sáu',0.999],['462',0.998]]);
+        assert.equal(await locator(page,'voice-confirm').isEnabled(),false);
+        await click(page,'voice-local');
+        for(let n=4;n<=5;n++){
+            await speak(page,first);
+            await waitCount(page,n);
+        }
+        assert.match(await page.locator('.voice-position').innerText(),/Bao 6 · Cột 2/);
+        assert.equal(await page.evaluate(()=>window.tones),1);
+        await page.evaluate(()=>{
+            window.stale=window.deliver;
+            Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'});
+            document.dispatchEvent(new Event('visibilitychange'));
+            window.stale([['462',0.999],['462',0.995]]);
+        });
+        await waitCount(page,5);
+        await page.evaluate(()=>{delete document.visibilityState;window.dispatchEvent(new Event('focus'))});
+        await click(page,'voice-local');
+        await page.evaluate(()=>window.mic.onerror({error:'audio-capture'}));
+        assert.match(await page.locator('.voice-status').innerText(),/Mic đang bận/);
+        await click(page,'voice-keyboard');
+        for(const digit of '456')await click(page,'key',digit);
+        await waitCount(page,6);
+        await ctx.setOffline(false);
+        await page.evaluate(()=>localStorage.setItem('test-no-local','1'));
+        await page.reload();
+        await waitCount(page,6);
+        await click(page,'voice');
+        assert.equal(await locator(page,'voice-online').isEnabled(),true);
+        await click(page,'voice-online');
+        await page.evaluate(()=>{window.stale=window.deliver});
+        await ctx.setOffline(true);
+        await page.evaluate(()=>{window.dispatchEvent(new Event('offline'));window.stale([['462',0.999],['462',0.995]])});
+        assert.match(await page.locator('.voice-status').innerText(),/Mất mạng/);
+        await waitCount(page,6);
+        await click(page,'voice-stop');
+        assert.equal(await page.locator('.voice-pad').count(),0);
+        await page.reload();
+        await waitCount(page,6);
+        console.log('PASS simulated manual/edit/auto/ambiguity/duplicate protection, offline local selection, five durable bags and column advance, lock/mic/network interruption and keyboard fallback');
+    } finally { await browser.close();server.close(); }
+})().catch(error=>{console.error(error);server.close();process.exitCode=1});
