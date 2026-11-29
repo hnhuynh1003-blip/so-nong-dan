@@ -138,6 +138,13 @@ export class WorkingLedger {
     get groups() { return Object.freeze([...this.#groups]); }
     addGroup(label, year) { if (!label.trim() || label.length > 100 || !(/^[1-9][0-9]{3}$/.test(year) && year.length === 4))
         fail('INVALID_GROUP'); const group = Object.freeze({ groupId: this.ids.next('group'), label: label.trim(), year, sheets: Object.freeze([]) }); this.#groups.push(group); return group; }
+    updateGroup(id, label, year) {
+        const current = this.group(id);
+        if (!label.trim() || label.length > 100 || !/^[1-9][0-9]{3}$/.test(year) || year.length !== 4)
+            fail('INVALID_GROUP');
+        this.#groups = this.#groups.map(group => group === current
+            ? Object.freeze({ ...group, label: label.trim(), year }) : group);
+    }
     group(id) { const g = this.#groups.find(x => x.groupId === id); if (!g)
         fail('UNKNOWN_GROUP'); return g; }
     addSheet(groupId, label) { const g = this.group(groupId); if (!label.trim() || label.length > 100)

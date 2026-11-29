@@ -60,7 +60,8 @@ function readTerms(d) {
         agreedBagCountText:preset?d.choice:d.choice==='custom'?d.agreedBagCountText:'',
         tareKgText:preset?'1':d.choice==='custom'?d.tareKgText:'', priceText:d.priceText.trim()};
 }
-const folded = new Set();
+let farmerId = null;
+const currentFarmer = () => ledger.groups.find(g => g.groupId === farmerId);
 let createdOn = new Map();
 const shortDate = new Intl.DateTimeFormat('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric'});
 function loadDates() {
@@ -87,22 +88,34 @@ const svg = name => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none"
 function iconButton(act, name, label, disabled=false, value='') {
     return `<button type="button" class="icon-button" data-act="${act}" data-value="${esc(value)}" aria-label="${esc(label)}" ${disabled?'disabled':''}>${svg(name)}</button>`;
 }
-function summaryCard(act,id,title,subtitle,count,net,settlement,price,amount,expanded) {
-    return `<button type="button" class="summary-card ${act==='fold'?'group-card':'sheet-card'}" data-act="${act}" data-value="${esc(id)}" ${expanded===undefined?'':`aria-expanded="${expanded}"`}><span class="summary-title">${svg(act==='fold'?'folder':'sheet')}<strong>${esc(title)}</strong>${svg(expanded?'down':'forward')}</span><small>${esc(subtitle)}${subtitle?' · ':''}${esc(count)} bao</small><span class="summary-fields"><span>Sau bì<b>${esc(mass(net))}</b></span><span>KL tính tiền<b>${esc(mass(settlement))}</b></span><span>Đơn giá<b>${esc(price)}</b></span><span>Thành tiền<b>${esc(money(amount))}</b></span></span></button>`;
+const priceLabel = value => value ? integerText(value)+' đ/kg' : '—';
+function summaryCard(act,id,title,subtitle,count,net,settlement,price,amount,coverage) {
+    const farmer = act==='farmer';
+    const measure=(key,value,format)=>{
+        const metric=coverage?.[key];
+        if(metric?.completeness==='PARTIAL')
+            return format(metric.knownSubtotal)+' · '+metric.knownSheetCount+'/'+(Number(metric.knownSheetCount)+Number(metric.missingSheetCount))+' phiếu';
+        return format(value);
+    };
+    const rows=[['Sau trừ bì',measure('physicalNetGram',net,mass)],['KL tính tiền',measure('settlementGram',settlement,mass)],['Đơn giá',price],['Thành tiền',measure('amountVnd',amount,money)]];
+    return `<button type="button" class="summary-card ${farmer?'group-card':'sheet-card'}" data-act="${act}" data-value="${esc(id)}"><span class="summary-title">${svg(farmer?'folder':'sheet')}<strong>${esc(title)}</strong>${svg('forward')}</span><small>${esc(subtitle)}</small><span class="card-measures"><span>Số bao<b>${esc(count)}</b></span>${rows.map(([name,value])=>`<span>${name}<b>${esc(value)}</b></span>`).join('')}</span></button>`;
 }
 function renderList() {
-    return '<div class="list-heading"><h2>Phiếu cân lúa</h2>'+btn('modal','＋ Tạo phiếu','er-primary',dis(),'sheet-new')+'</div>'+
-        (ledger.groups.map(g=>{
-            let result;
-            try { result=groupPreview(groupSnapshot(g)); } catch {}
-            const rates=[...new Set(g.sheets.map(sh=>sh.terms.priceText))];
-            const priceLabel=value=>value?integerText(value)+' đ/kg':'—';
-            const group=summaryCard('fold',g.groupId,g.label,dateFor(g.groupId)||g.year,result?.count??'—',result?.coverage.physicalNetGram.completeValue??null,result?.coverage.settlementGram.completeValue??null,rates.length>1?'Nhiều mức':priceLabel(rates[0]),result?.coverage.amountVnd.completeValue??null,!folded.has(g.groupId));
-            return '<section class="sheet-group">'+group+(folded.has(g.groupId)?'':g.sheets.map((sh,i)=>{
-                const p=result?.sheets[i];
-                return summaryCard('open-sheet',sh.sheetId,sh.label,dateFor(sh.sheetId),p?.count??sh.content().slots.filter(x=>x.bag).length,p?.physicalNetGram??null,p?.settlementGram??null,priceLabel(sh.terms.priceText),p?.amountVnd??null);
-            }).join(''))+'</section>';
-        }).join('') || '<p class="empty-list">Chưa có phiếu cân.</p>');
+    const farmer=currentFarmer();
+    if(farmer){
+        const cards=farmer.sheets.map(sh=>{
+            let p;try{p=sheetPreview(sh.content())}catch{}
+            return summaryCard('open-sheet',sh.sheetId,sh.label,dateFor(sh.sheetId),p?.count??sh.content().slots.filter(x=>x.bag).length,p?.physicalNetGram??null,p?.settlementGram??null,priceLabel(sh.terms.priceText),p?.amountVnd??null);
+        });
+        return `<div class="farmer-tools"><span>Năm ${esc(farmer.year)} · ${cards.length} phiếu</span>${btn('modal','Sửa nông dân','text-button',dis(),'farmer-edit')}</div><div class="list-heading"><h2>Phiếu cân</h2>${btn('modal','＋ Tạo phiếu','er-primary',dis(),'sheet-new')}</div>${cards.join('') || '<p class="empty-list">Chưa có phiếu cân.</p>'}`;
+    }
+    const cards=ledger.groups.map(g=>{
+        let p;try{p=groupPreview(groupSnapshot(g))}catch{}
+        const rates=[...new Set(g.sheets.map(sh=>sh.terms.priceText))];
+        const date=dateFor(g.groupId), meta=[g.year,g.sheets.length+' phiếu',date].filter(Boolean).join(' · ');
+        return summaryCard('farmer',g.groupId,g.label,meta,p?.count??'—',p?.coverage.physicalNetGram.completeValue??null,p?.coverage.settlementGram.completeValue??null,rates.length>1?'Nhiều mức':priceLabel(rates[0]),p?.coverage.amountVnd.completeValue??null,p?.coverage);
+    });
+    return '<div class="list-heading"><h2>Nông dân</h2>'+btn('modal','＋ Thêm nông dân','er-primary',dis(),'farmer-new')+'</div>'+(cards.join('')||'<p class="empty-list">Chưa có nông dân.</p>');
 }
 let boardScroll=0, firstBoard=0, lastBoard=0;
 const boardHeight=330, pageHeight=36;
@@ -151,12 +164,19 @@ function dialogContents() {
     const s = sheet;
     let title = '', body = '';
     switch (modal) {
+        case 'farmer-new':
+        case 'farmer-edit': {
+            const edit=modal==='farmer-edit', g=edit?currentFarmer():null;
+            title=edit?'Sửa nông dân':'Thêm nông dân';
+            const year=formDraft.year ?? g?.year ?? String(new Date().getFullYear());
+            const now=new Date().getFullYear(), years=Array.from(new Set([year,...Array.from({length:11},(_,i)=>String(now+2-i))]));
+            body=`<form data-form="${modal}">${field('label','Tên nông dân',formDraft.label??g?.label??'')}<label>Năm sản xuất<input name="year" list="farm-years" inputmode="numeric" maxlength="4" required value="${esc(year)}"><datalist id="farm-years">${years.map(y=>`<option value="${esc(y)}"></option>`).join('')}</datalist></label><button class="er-primary">${edit?'Lưu thay đổi':'Thêm nông dân'}</button></form>`;
+            break;
+        }
         case 'sheet-new': {
-            title = 'Tạo phiếu cân';
-            const defaultGroup = formDraft.group ?? selected?.groupId ?? ledger.groups[0]?.groupId ?? '';
-            body = '<form data-form="sheet-new">'+field('label','Tên phiếu',formDraft.label ?? 'Phiếu '+String(ledger.groups.reduce((n,g)=>n+g.sheets.length,0)+1).padStart(2,'0'))+
-                '<label>Nhóm phiếu<select name="group">'+ledger.groups.map(g=>`<option value="${esc(g.groupId)}" ${g.groupId===defaultGroup?'selected':''}>${esc(g.label)} · ${esc(g.year)}</option>`).join('')+`<option value="" ${defaultGroup?'':'selected'}>Nhóm mới</option></select></label><div id="group-name" ${defaultGroup?'hidden':''}>`+field('groupName','Tên nhóm',formDraft.groupName ?? String(new Date().getFullYear()))+'</div>'+
-                termsForm(preference('terms-'+mode,{}))+'<button class="er-primary">Tạo phiếu</button></form>';
+            const farmer=currentFarmer();
+            title='Tạo phiếu cân';
+            body='<form data-form="sheet-new">'+field('label','Tên phiếu',formDraft.label??'Phiếu '+String(farmer.sheets.length+1).padStart(2,'0'))+termsForm(preference('terms-'+mode,{}))+'<button class="er-primary">Tạo phiếu</button></form>';
             break;
         }
         case 'terms':
@@ -164,8 +184,10 @@ function dialogContents() {
             body = '<form data-form="terms">'+termsForm(s.terms)+'<button class="er-primary">Lưu thay đổi</button></form>';
             break;
         case 'review':
-            title = s.label;
-            body = '<div class="review-amount"><small>Thành tiền</small><strong>'+esc(money(preview?.amountVnd??null))+'</strong></div>'+sheetRows(preview,false,calcError,false)+btn('modal','Giá và trừ bì','er-wide',dis(),'terms');
+            title = 'Chi tiết phiếu';
+            body = '<section class="review-detail"><div class="review-lead"><div><small>Tổng gộp</small><strong>'+esc(mass(preview?.grossGram??null))+'</strong></div><div><small>Số bao</small><strong>'+esc(preview?.count??'—')+'</strong></div></div>'+
+                '<dl class="er-rows">'+[['Trừ bì',mass(preview?.tareGram??null)],['Sau trừ bì',mass(preview?.physicalNetGram??null)],['KL tính tiền',mass(preview?.settlementGram??null)],['Đơn giá',sheet.terms.priceText?integerText(sheet.terms.priceText)+' đ/kg':'—']].map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')+
+                '</dl><div class="review-amount"><small>Thành tiền</small><strong>'+esc(money(preview?.amountVnd??null))+'</strong></div></section>'+(calcError?`<p class="er-error">${esc(calcError)}</p>`:'')+btn('modal','Giá và trừ bì','er-wide',dis(),'terms');
             break;
         case 'group':
             title = selected.label;
@@ -225,7 +247,7 @@ function render() {
     const previous = old?.dataset.act && old?.dataset.value ? { act: old.dataset.act, value: old.dataset.value } : null;
     const w = !listOpen && !!sheet && state().route==='weigh';
     const brand = `<span class="er-brand">${icon} Sổ Nông Dân</span>`;
-    root.innerHTML = `<div class="ledger-shell er-app ${w?'er-weigh':''}" aria-busy="${busy}"><main class="er-main"><header class="er-header">${w?iconButton('list','back','Danh sách phiếu',dis()):''}<h1>${w?esc(sheet.label):brand}</h1>${iconButton('modal','settings','Cài đặt',busy,'settings')}</header>${!writable?'<p>Phiếu đang mở ở phiên khác.</p>'+btn('takeover','Tiếp quản nhập'):''}${error&&!modal?`<p class="er-error" role="alert">${esc(error)}</p>`:''}${w?weigh():renderList()}</main></div>${dialogContents()}`;
+    root.innerHTML = `<div class="ledger-shell er-app ${w?'er-weigh':''}" aria-busy="${busy}"><main class="er-main"><header class="er-header">${w?iconButton('list','back','Danh sách phiếu',busy):currentFarmer()?iconButton('farmers','back','Danh sách nông dân',busy):''}<h1>${w?esc(sheet.label):currentFarmer()?esc(currentFarmer().label):brand}</h1>${iconButton('modal','settings','Cài đặt',busy,'settings')}</header>${!writable?'<p>Phiếu đang mở ở phiên khác.</p>'+btn('takeover','Tiếp quản nhập'):''}${error&&!modal?`<p class="er-error" role="alert">${esc(error)}</p>`:''}${w?weigh():renderList()}</main></div>${dialogContents()}`;
     if(w){
         const scroller=root.querySelector('.board-scroll');
         renderBoards(scroller,focusCell&&!busy);
@@ -383,9 +405,10 @@ async function action(a, v) { if (busy)
     voiceStop();
     voiceStop = null;
 } switch (a) {
-    case 'fold': if(folded.has(v))folded.delete(v);else folded.add(v);render();break;
+    case 'farmer': farmerId=v;render();window.scrollTo(0,0);break;
+    case 'farmers': farmerId=null;render();window.scrollTo(0,0);break;
     case 'price': document.querySelector('[name=priceText]').value=v; break;
-    case 'list': guard(); listOpen=true; render(); break;
+    case 'list': guard(); farmerId=sheet.groupId;listOpen=true; render(); break;
     case 'hide-keys': keyboardOpen=false; render(); break;
     case 'open-sheet': {boardScroll=0;const g=ledger.groups.find(g=>g.sheets.some(sh=>sh.sheetId===v)); listOpen=false; keyboardOpen=true; focusCell=true; await mutate('Mở phiếu',(_,s)=>{s.groupId=g.groupId;s.sheetId=v;s.route='weigh'});break;}
     case 'modal':
@@ -482,7 +505,7 @@ async function action(a, v) { if (busy)
         break;
     }
     case 'switch':
-        listOpen=true;
+        farmerId=null;listOpen=true;
         await changeMode(v);
         break;
     case 'takeover':
@@ -535,6 +558,7 @@ async function action(a, v) { if (busy)
         render();
         try {
             head = await store.restore(head, backup);
+            listOpen=true;farmerId=null;
             loadDates();
             modal = '';
             backup = null;
@@ -568,11 +592,20 @@ root.addEventListener('submit', e => { const f = e.target; if (!f.dataset.form |
     const prices=d.prices.split(',').map(x=>x.trim()).filter(Boolean);
     if(prices.some(x=>!(/^[1-9][0-9]{0,11}$/).test(x))) throw Error('Đơn giá phải là số nguyên dương.');
     remember('prices',[...new Set(prices)]); modal='settings';render();
+} else if (['farmer-new','farmer-edit'].includes(f.dataset.form)) {
+    const create=f.dataset.form==='farmer-new';
+    let id=farmerId;
+    const ok=await mutate(create?'Thêm nông dân':'Sửa nông dân',(l,s)=>{
+        if(create) id=l.addGroup(d.label,d.year).groupId;
+        else l.updateGroup(id,d.label,d.year);
+        s.groupId=id;s.sheetId=null;s.route='sheets';s.lastCreation=null;
+    });
+    if(ok){farmerId=id;if(create)loadDates();render()}
 } else if (['terms','sheet-new'].includes(f.dataset.form)) {
     const t=readTerms(d), creating=f.dataset.form==='sheet-new';
     const ok=await mutate(creating?'Tạo phiếu':'Giá và trừ bì',(l,s)=>{
         if(creating){
-            const g=d.group?l.group(d.group):l.addGroup(d.groupName,String(new Date().getFullYear()));
+            const g=l.group(farmerId);
             const sh=l.addSheet(g.groupId,d.label);
             s.groupId=g.groupId;s.sheetId=sh.sheetId;s.route='weigh';
         }
