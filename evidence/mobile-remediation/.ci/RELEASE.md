@@ -15,3 +15,5 @@ Push the CI files to `ci/rice-first-bootstrap`. This branch runs the current tes
 5. Read back the preview SHA and confirm the existing Pages deployment completed at that SHA. Preserve the existing Pages publishing source and URL.
 
 The verification workflow has read-only repository access and contains no publishing job.
+
+RF-01 requires a fresh bootstrap push after the repository variable is configured. Check that the verification job starts before treating the approval condition as confirmed.
