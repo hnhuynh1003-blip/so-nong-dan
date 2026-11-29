@@ -320,6 +320,28 @@ export class LocalStore {
         validate(state, false);
     } validate(p.state); if (canon(state) !== canon(p.state))
         fail('HISTORY_MISMATCH'); return b; }
+    async reset(expected) {
+        const generation = uuid();
+        const range = IDBKeyRange.bound([expected.mode], [expected.mode, []], false, true);
+        const tx = rw(this.db, ['heads', 'journal', 'receipts', 'archives']);
+        const next = await txRun(tx, async () => {
+            const heads = tx.objectStore('heads');
+            const current = await req(heads.get(expected.mode));
+            assertWriter(current, expected);
+            const head = { ...current, datasetId: uuid(), generation, version: 0,
+                epoch: current.epoch + 1, lease: Date.now() + LEASE, state: empty() };
+            await Promise.all([
+                req(tx.objectStore('journal').delete(range)),
+                req(tx.objectStore('receipts').delete(range)),
+                req(tx.objectStore('archives').delete(range)),
+                req(heads.put(head))
+            ]);
+            return head;
+        });
+        const current = await this.read(expected.mode);
+        assertWriter(current, next);
+        return current;
+    }
     async restore(expected, b) { const checked = await this.inspect(canon(b), expected.mode); const p = checked.payload; if (p.mode !== expected.mode)
         fail('WRONG_MODE'); const generation = uuid(); const t = rw(this.db, ['heads', 'archives', 'journal', 'receipts']); const h = await txRun(t, async () => { const st = t.objectStore('heads'); const old = await req(st.get(expected.mode)); assertWriter(old, expected); await req(t.objectStore('archives').add(old)); for (const e of p.events) {
         await req(t.objectStore('journal').add({ ...e, mode: p.mode, generation }));

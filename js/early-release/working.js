@@ -135,6 +135,17 @@ export class WorkingLedger {
         fail('UNDO_CREATE_BLOCKED'); this.#groups = this.#groups.map(x => x === g ? Object.freeze({ ...x, sheets: Object.freeze(x.sheets.filter(y => y !== s)) }) : x); }
     undoEmptyGroup(groupId) { const g = this.group(groupId); if (g.sheets.length)
         fail('UNDO_CREATE_BLOCKED'); this.#groups = this.#groups.filter(x => x !== g); }
+    removeSheet(groupId, sheetId) {
+        const group = this.group(groupId);
+        const sheets = group.sheets.filter(sheet => sheet.sheetId !== sheetId);
+        if (sheets.length === group.sheets.length) fail('UNKNOWN_SHEET');
+        this.#groups = this.#groups.map(item => item === group
+            ? Object.freeze({ ...group, sheets: Object.freeze(sheets) }) : item);
+    }
+    removeGroup(groupId) {
+        const group = this.group(groupId);
+        this.#groups = this.#groups.filter(item => item !== group);
+    }
     get groups() { return Object.freeze([...this.#groups]); }
     addGroup(label, year) { if (!label.trim() || label.length > 100 || !(/^[1-9][0-9]{3}$/.test(year) && year.length === 4))
         fail('INVALID_GROUP'); const group = Object.freeze({ groupId: this.ids.next('group'), label: label.trim(), year, sheets: Object.freeze([]) }); this.#groups.push(group); return group; }

@@ -95,6 +95,9 @@ jobs:
           run_suite integrity "$test_dir/.ci/verify-release.cjs"
           run_suite browser "$test_dir/browser-regression.cjs"
           run_suite update "$test_dir/update-regression.cjs"
+          if [[ "$GITHUB_REF_NAME" == "engineering/rice-mobile-v1" ]]; then
+            run_suite data "$test_dir/data-regression.cjs"
+          fi
           for width in 320 360 390 412 1280; do
             test -s "$RICE_EVIDENCE_DIR/screenshots/workspace-$width.png" || {
               echo "Missing screenshot for width $width" | tee -a "$RICE_EVIDENCE_DIR/results.txt"

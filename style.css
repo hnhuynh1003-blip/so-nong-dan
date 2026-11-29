@@ -197,3 +197,25 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 .weigh-board .er-columns>div{padding-inline:4px}
 .weigh-board .er-columns strong{font-size:clamp(24px,49cqw,27px)}
 .release-version{display:block;color:var(--muted);font-size:13px}
+
+.sheet-list-item {position:relative}
+.sheet-list-item .summary-title {padding-inline-end:56px;min-height:58px}
+.sheet-list-item .summary-title>svg {display:none}
+.sheet-list-item>.icon-button {position:absolute;top:7px;right:6px;color:var(--deep)}
+.farmer-summary {
+    overflow:hidden;
+    margin:16px 0 0;
+    border-radius:14px;
+    background:var(--surface);
+    box-shadow:0 2px 8px #182d2114,0 0 0 1px var(--rule);
+}
+.farmer-summary h2 {margin:0;padding:10px 14px;background:var(--deep);color:white;font-size:16px}
+.farmer-summary dl {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin:0;padding:12px 14px}
+.farmer-summary dl>div:last-child {grid-column:1/-1;border-top:1px solid var(--rule);padding-top:9px}
+.farmer-summary dt {font-size:12px;color:var(--muted)}
+.farmer-summary dd {margin:2px 0 0;color:var(--deep);font-size:20px;font-weight:700}
+.farmer-summary dl>div:last-child dd {font-size:23px}
+.farmer-summary p {margin:0 14px 12px;color:var(--muted);font-size:12px}
+.danger-button {color:var(--error);font-weight:650}
+.er-dialog-body form label:has(.destructive-check) {display:flex;align-items:center;margin-top:10px}
+.er-dialog-body .destructive-check {width:20px;min-height:24px;flex:none}
