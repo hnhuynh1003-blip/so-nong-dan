@@ -86,7 +86,7 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 .er-weigh .board-scroll{grid-column:1;grid-row:3}
 .er-weigh .entry-dock{grid-column:2;grid-row:3;align-self:end;width:100%}
 .er-weigh .er-main:has(.board-scroll:last-child){grid-template-columns:minmax(0,1fr)}
-.er-weigh .er-main:has(.er-error),.er-weigh .er-main:has([data-act=takeover]){display:flex}
+.er-weigh .er-main:has(.er-error){display:flex}
 }
 .er-dialog-head button{min-width:44px}.er-dialog-body .er-rows>div:last-child dd{font-size:20px}
 .er-keypad button{-webkit-tap-highlight-color:transparent}.er-keypad button:active{background:#dceadc}
@@ -118,3 +118,43 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 @container(max-width:66px){.wide-total{transform:scaleX(.78)}}
 .entry-tools{height:auto;min-height:56px}.live-entry{margin-right:auto;display:grid;align-content:center}
 .entry-tools #cursor{font-size:12px;line-height:1.2}.live-entry output{font-size:clamp(30px,8vw,36px);font-weight:750;line-height:1;letter-spacing:.04em;color:var(--deep)}
+
+/* Rice First mobile recovery */
+.ledger-shell .er-header { display:block }
+.header-nav { display:flex; align-items:center; gap:6px; min-height:52px }
+.header-nav h1 { flex:1 }
+.weigh-header .scale-stats { gap:clamp(12px,5vw,24px); padding:2px 4px 8px; border:0 }
+.weigh-header .scale-stats small { margin:0; font-size:12px }
+.weigh-header .scale-stats strong { font-size:clamp(24px,7vw,32px) }
+.weigh-header .review-link { padding-inline:8px }
+.ledger-shell .summary-card {
+    padding:14px; border:1px solid var(--rule); border-radius:12px;
+    box-shadow:0 2px 6px #182d210b;
+}
+.summary-card .summary-title { padding:0; gap:12px }
+.summary-title strong { min-width:0; font-size:19px; line-height:1.25 }
+.summary-card .card-meta { margin:4px 0 11px }
+.summary-card .card-status { margin:8px 0 0; color:var(--muted) }
+.card-measures { margin:0 }
+.card-measures b { font-size:16px; overflow-wrap:anywhere; min-width:0 }
+.card-measures>span:last-child b { font-size:21px }
+
+.weigh-board { height:360px; grid-template-rows:36px 22px 260px 34px; padding-bottom:8px }
+.weigh-board .column-headings, .weigh-board .er-grid, .weigh-board .er-columns { gap:4px }
+.weigh-board .er-grid { grid-template-rows:repeat(5,minmax(0,1fr)); align-content:start; padding-bottom:4px }
+.weigh-board .er-grid button strong {
+    font-size:clamp(23px,6.3vw,26px); font-weight:720; letter-spacing:-.03em;
+}
+.weigh-board .er-columns strong {
+    font-size:clamp(24px,6.6vw,27px); font-weight:750;
+}
+@media(min-width:1001px) and (min-height:451px) {
+    .ledger-shell.er-weigh .er-main { grid-template-rows:auto minmax(0,1fr) }
+    .er-weigh .board-scroll, .er-weigh .entry-dock { grid-row:2 }
+    .er-weigh .er-main:has(.er-session) { display:flex }
+}
+@media(max-height:450px) and (orientation:landscape) {
+    .ledger-shell.er-weigh .er-main { grid-template-rows:auto minmax(0,1fr) }
+    .er-weigh .entry-dock { grid-row:1/3 }
+    .er-weigh .er-main:has(.er-session) { display:flex }
+}

@@ -97,7 +97,24 @@ function tareAgreement(terms) {
 function signedMass(value) {
     return (value && BigInt(value.numerator)>0n?'+':'')+mass(value??null);
 }
-let awaitingLease=false;
+let awaitingLease = false;
+let checkingLease = false;
+let updateWaiting = false;
+
+async function checkLease() {
+    if (!awaitingLease || checkingLease || busy || modal || document.hidden) return;
+    checkingLease = true;
+    const previous = head;
+    try {
+        const current = await store.read(previous.mode);
+        if (head === previous && !busy && !modal &&
+            (!current || current.lease <= Date.now())) await changeMode(previous.mode);
+    } catch (e) {
+        if (head === previous && !busy) { error = message(e); render(); }
+    } finally {
+        checkingLease = false;
+    }
+}
 function saveSession() {
     if (!head || !writable || busy) return;
     remember('session-'+mode,{generation:head.generation, listOpen, farmerId, keyboardOpen,
@@ -116,14 +133,19 @@ function recoverSession() {
 }
 function summaryCard(act,id,title,subtitle,count,net,settlement,price,amount,coverage,gross,tare) {
     const farmer = act==='farmer';
-    const measure=(key,value,format)=>{
-        const metric=coverage?.[key];
-        if(metric?.completeness==='PARTIAL')
-            return format(metric.knownSubtotal)+' · '+metric.knownSheetCount+'/'+(Number(metric.knownSheetCount)+Number(metric.missingSheetCount))+' phiếu';
-        return format(value);
+    const partial = ['physicalNetGram', 'settlementGram', 'amountVnd']
+        .some(key => coverage?.[key]?.completeness === 'PARTIAL');
+    const measure = (key, complete, format) => {
+        const metric = coverage?.[key];
+        return metric?.completeness === 'PARTIAL' ? format(metric.knownSubtotal)+' *' : format(complete);
     };
-    const rows=[...(!farmer?[['Khối lượng cân',mass(gross??null)],['Tổng trừ bì',mass(tare??null)]]:[]),['Sau trừ bì',measure('physicalNetGram',net,mass)],['KL tính tiền',measure('settlementGram',settlement,mass)],['Đơn giá',price],['Tiền tính theo giá',measure('amountVnd',amount,money)]];
-    return `<button type="button" class="summary-card ${farmer?'group-card':'sheet-card'}" data-act="${act}" data-value="${esc(id)}"><span class="summary-title">${svg(farmer?'folder':'sheet')}<strong>${esc(title)}</strong>${svg('forward')}</span><small>${esc(subtitle)}</small><span class="card-measures"><span>Số bao<b>${esc(count)}</b></span>${rows.map(([name,value])=>`<span>${name}<b>${esc(value)}</b></span>`).join('')}</span></button>`;
+    const rows = [
+        ...(!farmer ? [['Khối lượng cân', mass(gross ?? null)], ['Trừ bì', mass(tare ?? null)]] : []),
+        ['Sau trừ bì', measure('physicalNetGram', net, mass)],
+        ['KL tính tiền', measure('settlementGram', settlement, mass)], ['Đơn giá', price],
+        ['Thành tiền', measure('amountVnd', amount, money)]
+    ];
+    return `<button type="button" class="summary-card" data-act="${act}" data-value="${esc(id)}" ${!farmer && dis() ? 'disabled' : ''}><span class="summary-title"><strong>${esc(title)}</strong>${svg('forward')}</span><small class="card-meta">${[subtitle, count === '—' ? '' : count+' bao'].filter(Boolean).map(esc).join(' · ')}</small><span class="card-measures">${rows.map(([name,value])=>`<span>${name}<b>${esc(value)}</b></span>`).join('')}</span>${partial ? '<small class="card-status">* Tạm tính từ các phiếu đủ dữ liệu.</small>' : ''}</button>`;
 }
 function renderList() {
     const farmer=currentFarmer();
@@ -143,14 +165,15 @@ function renderList() {
     return '<div class="list-heading"><h2>Nông dân</h2>'+btn('modal','＋ Thêm nông dân','er-primary',dis(),'farmer-new')+'</div>'+(cards.join('')||'<p class="empty-list">Chưa có nông dân.</p>');
 }
 let boardScroll=0, firstBoard=0, lastBoard=0;
-const boardHeight=330, pageHeight=36;
+// These track the fixed rows and spacing in .weigh-board.
+const boardHeight = 360, pageHeight = 36, gridTop = 58, rowPitch = 52;
 const boardOffset=n=>(n-1)*boardHeight+Math.floor((n-1)/3)*pageHeight;
 function renderBoards(scroller, reveal=false) {
     const active=layout(sheet.position);
     if(reveal){
-        const top=boardOffset(active.board)+56+(active.row-1)*48;
-        if(top<boardScroll || top+48>boardScroll+scroller.clientHeight)
-            boardScroll=Math.max(0,top-Math.max(0,(scroller.clientHeight-48)/2));
+        const top=boardOffset(active.board)+gridTop+(active.row-1)*rowPitch;
+        if(top<boardScroll || top+rowPitch>boardScroll+scroller.clientHeight)
+            boardScroll=Math.max(0,top-Math.max(0,(scroller.clientHeight-rowPitch)/2));
     }
     const near=Math.floor(boardScroll/(boardHeight*3+pageHeight))*3+1;
     const start=Math.max(1,near-2), end=Math.min(sheet.boards,near+Math.ceil(scroller.clientHeight/boardHeight)+4);
@@ -182,9 +205,11 @@ function mirrorBuffer(){
     const status=root.querySelector('#cursor');
     if(status)status.textContent='Bao '+sheet.position+(busy?' · Đang lưu':buffer==='000'?' · Phải lớn hơn 0':buffer?' · Chưa lưu':'');
 }
+function weighStats(p) {
+    return `<div class="scale-stats"><div><small>Khối lượng cân</small><strong>${p?esc(kg(p.grossGram)):'—'} <em>kg</em></strong></div><div><small>Số bao</small><strong id="bag-count">${p?.count??'—'}</strong></div>${btn('modal','Chi tiết','review-link',busy,'review')}</div>`;
+}
 function weigh() {
-    const p=preview;
-    return `<section class="scale-stats"><div><small>Khối lượng cân</small><strong>${p?esc(kg(p.grossGram)):'—'} <em>kg</em></strong></div><div><small>Số bao</small><strong id="bag-count">${p?.count??'—'}</strong></div>${btn('modal','Chi tiết','review-link',busy,'review')}</section><div class="board-scroll" aria-label="Các bảng cân" tabindex="0"></div>${keyboardOpen?`<section class="entry-dock"><div class="entry-tools"><div class="live-entry"><small id="cursor">Bao ${sheet.position}</small><output id="live-entry" aria-label="Số đang nhập"></output></div>${sheet.bag(sheet.position)?btn('delete','Xóa bao','context-delete',dis()||!!buffer):''}${iconButton('undo','undo','Hoàn tác',dis()||!!buffer||!sheet.canUndo)}${iconButton('hide-keys','hide','Ẩn bàn phím')}</div><div class="er-keypad">${[1,2,3,4,5,6,7,8,9].map(n=>btn('key',String(n),'digit',dis(),String(n))).join('')}${iconButton('voice','mic',voiceOK?'Nhập giọng nói':'Giọng nói ngoại tuyến chưa khả dụng',dis()||!voiceOK||!!buffer||!!sheet.bag(sheet.position))}${btn('key','0','digit',dis(),'0')}${iconButton('key','erase','Xóa một số',dis(),'⌫')}</div></section>`:''}`;
+    return `<div class="board-scroll" aria-label="Các bảng cân" tabindex="0"></div>${keyboardOpen?`<section class="entry-dock"><div class="entry-tools"><div class="live-entry"><small id="cursor">Bao ${sheet.position}</small><output id="live-entry" aria-label="Số đang nhập"></output></div>${sheet.bag(sheet.position)?btn('delete','Xóa bao','context-delete',dis()||!!buffer):''}${iconButton('undo','undo','Hoàn tác',dis()||!!buffer||!sheet.canUndo)}${iconButton('hide-keys','hide','Ẩn bàn phím')}</div><div class="er-keypad">${[1,2,3,4,5,6,7,8,9].map(n=>btn('key',String(n),'digit',dis(),String(n))).join('')}${iconButton('voice','mic',voiceOK?'Nhập giọng nói':'Giọng nói ngoại tuyến chưa khả dụng',dis()||!voiceOK||!!buffer||!!sheet.bag(sheet.position))}${btn('key','0','digit',dis(),'0')}${iconButton('key','erase','Xóa một số',dis(),'⌫')}</div></section>`:''}`;
 }
 function field(name, label, value, max = 100, inputMode = 'text') { return `<label>${esc(label)}<input name="${esc(name)}" value="${esc(value)}" maxlength="${max}" inputmode="${inputMode}"></label>`; }
 function dialogContents() {
@@ -222,7 +247,7 @@ function dialogContents() {
             break;
         case 'settings':
             title = 'Cài đặt';
-            body = '<div class="data-actions">'+btn('history','Lịch sử')+btn('backup','Sao lưu')+btn('pick-file','Khôi phục từ tệp')+btn('archives','Bản lưu trước khôi phục')+
+            body = '<p id="pwa-update" class="er-muted" role="status">'+updateStatus()+'</p><div class="data-actions">'+(!writable&&!awaitingLease?btn('reload','Mở lại kho để đối chiếu'):'')+btn('history','Lịch sử')+btn('backup','Sao lưu')+btn('pick-file','Khôi phục từ tệp')+btn('archives','Bản lưu trước khôi phục')+
                 btn('sound',soundOn?'Âm báo hết cột · Bật':'Âm báo hết cột · Tắt')+(s&&!listOpen?btn('modal','Giá và trừ bì','',dis(),'terms'):'')+
                 btn('modal','Giá chọn nhanh','','','prices')+btn('switch',mode==='practice'?'Mở kho phiếu thứ hai':'Mở kho phiếu thứ nhất','',busy,mode==='practice'?'ledger':'practice')+
                 '</div><input type="file" id="backup-input" accept=".json,application/json" hidden>';
@@ -275,7 +300,7 @@ function render() {
     const previous = old?.dataset.act && old?.dataset.value ? { act: old.dataset.act, value: old.dataset.value } : null;
     const w = !listOpen && !!sheet && state().route==='weigh';
     const brand = `<span class="er-brand">${icon} Sổ Nông Dân</span>`;
-    root.innerHTML = `<div class="ledger-shell er-app ${w?'er-weigh':''}" aria-busy="${busy}"><main class="er-main"><header class="er-header">${w?iconButton('list','back','Danh sách phiếu',busy):currentFarmer()?iconButton('farmers','back','Danh sách nông dân',busy):''}<h1>${w?esc(sheet.label):currentFarmer()?esc(currentFarmer().label):brand}</h1>${iconButton('modal','settings','Cài đặt',busy,'settings')}</header>${!writable?'<p>Phiếu đang mở ở phiên khác.</p>'+btn('takeover','Tiếp quản nhập'):''}${error&&!modal?`<p class="er-error" role="alert">${esc(error)}</p>`:''}${w?weigh():renderList()}</main></div>${dialogContents()}`;
+    root.innerHTML = `<div class="ledger-shell er-app ${w?'er-weigh':''}" aria-busy="${busy}"><main class="er-main"><header class="er-header${w?' weigh-header':''}"><div class="header-nav">${w?iconButton('list','back','Danh sách phiếu',busy):currentFarmer()?iconButton('farmers','back','Danh sách nông dân',busy):''}<h1>${w?esc(sheet.label):currentFarmer()?esc(currentFarmer().label):brand}</h1>${iconButton('modal','settings','Cài đặt',busy,'settings')}</div>${w?weighStats(preview):''}</header>${awaitingLease?'<p class="er-session" role="status">Đang chỉ đọc. Có thể nhập khi phiên kia kết thúc.</p>':''}${error&&!modal?`<p class="er-error" role="alert">${esc(error)}</p>`:''}${w?weigh():renderList()}</main></div>${dialogContents()}`;
     if(w){
         const scroller=root.querySelector('.board-scroll');
         renderBoards(scroller,focusCell&&!busy);
@@ -336,9 +361,13 @@ finally {
     busy = false;
     render();
 } }
-async function changeMode(m, force = false) { if (busy)
+async function changeMode(m) { if (busy)
     return; guard(); busy = true; try {
-    const x = await store.claim(m, force);
+    if (head && writable && head.mode !== m) {
+        await store.release(head);
+        writable = false;
+    }
+    const x = await store.claim(m);
     head = x.head;
     writable = x.writable;
     awaitingLease = !writable;
@@ -380,6 +409,11 @@ else {
     if (buffer.length >= 3)
         return;
     buffer += k;
+    const scroller = root.querySelector('.board-scroll');
+    if (scroller) {
+        boardScroll = scroller.scrollTop;
+        renderBoards(scroller, true);
+    }
 } saveSession(); if (validRaw(buffer) && sheet.bag(sheet.position)) {modal='edit';render();return;}
 if (validRaw(buffer) && !sheet.bag(sheet.position)) {
     await commitRaw(buffer);
@@ -538,14 +572,9 @@ async function action(a, v) { if (busy)
         farmerId=null;listOpen=true;
         await changeMode(v);
         break;
-    case 'takeover':
-        if (confirm('Tiếp quản trên tab này? Tab cũ sẽ không còn quyền ghi.')) {
-            buffer = '';
-            await changeMode(mode, true);
-        }
-        break;
     case 'reload':
         if (!buffer || confirm('Bỏ số chưa xác nhận và mở lại để đối chiếu?')) {
+            remember('session-'+mode, {...preference('session-'+mode, {}), buffer: ''});
             buffer = '';
             await changeMode(mode);
         }
@@ -693,6 +722,8 @@ window.addEventListener('resize', () => {
     const scroller=root.querySelector('.board-scroll');
     if(scroller && !modal) renderBoards(scroller,true);
 });
+document.addEventListener('visibilitychange', checkLease);
+setInterval(checkLease, 2000);
 window.addEventListener('pagehide',()=>{
     if(writable && !busy && head) {
         saveSession();
@@ -700,12 +731,43 @@ window.addEventListener('pagehide',()=>{
     }
 });
 window.addEventListener('pageshow',event=>{
-    if(event.persisted && head && !busy){buffer='';void changeMode(mode);}
+    if (event.persisted && head && !busy) {
+        const recoveryMode = mode;
+        buffer = '';
+        void changeMode(recoveryMode).catch(e => { error = message(e); render(); });
+    }
 });
 window.addEventListener('beforeunload', e => { if (busy || buffer || voiceStop) {
     e.preventDefault();
     e.returnValue = '';
 } });
+function updateStatus() {
+    if (updateWaiting) return 'Bản cập nhật sẽ áp dụng khi đóng tất cả cửa sổ Cân lúa rồi mở lại.';
+    return offlineReady ? 'Đã sẵn sàng dùng ngoại tuyến.' : 'Đang kiểm tra khả năng dùng ngoại tuyến.';
+}
+
+async function watchUpdates() {
+    const registration = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+    function showStatus() {
+        updateWaiting = !!registration.waiting;
+        const status = document.getElementById('pwa-update');
+        if (status) status.textContent = updateStatus();
+    }
+    function watchInstall() {
+        registration.installing?.addEventListener('statechange', showStatus);
+    }
+    registration.addEventListener('updatefound', watchInstall);
+    watchInstall();
+    showStatus();
+    await navigator.serviceWorker.ready;
+    offlineReady = true;
+    showStatus();
+    const check = () => { if (!document.hidden) void registration.update().catch(() => {}); };
+    window.addEventListener('online', check);
+    document.addEventListener('visibilitychange', check);
+    setInterval(check, 15 * 60 * 1000);
+}
+
 async function init() { try {
     store = new LocalStore();
     await store.open();
@@ -717,18 +779,18 @@ async function init() { try {
     catch { }
     await changeMode(m);
     setInterval(() => {
-        if(awaitingLease && !busy && head.lease<=Date.now() && document.visibilityState==='visible'){
-            buffer='';void changeMode(mode);return;
-        }
-        if (!busy && writable)
-        void store.heartbeat(head).then(h => { if (h.generation === head.generation && h.epoch === head.epoch && h.version === head.version)
-            head = h; }).catch(e => { writable = false; error = message(e); render(); }); }, 12000);
+        if (!head || busy || !writable) return;
+        const expected = head;
+        void store.heartbeat(expected).then(h => { if (head === expected) head = h; }).catch(e => {
+            if (head !== expected || !writable) return;
+            writable = false;
+            awaitingLease = !buffer && !busy;
+            error = message(e);
+            render();
+        }); }, 12000);
     void voiceAvailable().then(v => { voiceOK = v; if (v && !busy && !modal)
         render(); });
-    if ('serviceWorker' in navigator) {
-        void navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => { offlineReady = true; if (!busy && !modal)
-            render(); }).catch(() => { });
-    }
+    if ('serviceWorker' in navigator) void watchUpdates().catch(() => {});
 }
 catch (e) {
     root.innerHTML = `<div class="er-main"><h1>Sổ Nông Dân</h1><p class="er-error">Không mở được kho trên thiết bị: ${esc(message(e))}</p><p>Không nhập cân khi chưa mở được kho.</p><button id="retry">Thử lại</button></div>`;

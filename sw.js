@@ -1,6 +1,6 @@
-const CACHE="snd-rice-first-mobile-column-totals-v6";
+const CACHE = `snd-rice-first-mobile-recovery-v7:${self.registration.scope}`;
 const ASSETS=["./", "./index.html", "./style.css", "./manifest.webmanifest", "./icon.svg", "./icon-192.png", "./icon-512.png", "./js/early-release/ports.js", "./js/early-release/preview.js", "./js/early-release/working.js", "./js/modules/rice/calculation/index.js", "./js/modules/shared/exact-arithmetic/index.js", "./js/rice-first/app.js", "./js/rice-first/store.js", "./js/rice-first/voice.js"];
-// All executable assets cached before installation succeeds. No forced activation or deletion of older caches.
+// Install the complete shell before activation. The browser waits for old clients to close.
 self.addEventListener('install',event=>event.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(ASSETS.map(x=>new Request(x,{cache:'reload'})));})()));
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',event=>{const r=event.request;if(r.method!=='GET'||new URL(r.url).origin!==self.location.origin)return;const u=new URL(r.url),base=new URL('./',self.location.href);if(!u.href.startsWith(base.href))return;const allow=new Set(ASSETS.map(x=>new URL(x,base).href));if(r.mode==='navigate'){event.respondWith((async()=>{const c=await caches.open(CACHE);return await c.match(new URL('./index.html',base).href)||Response.error()})());return;}if(allow.has(u.href)){event.respondWith((async()=>{const c=await caches.open(CACHE);return await c.match(r)||Response.error()})());}});
