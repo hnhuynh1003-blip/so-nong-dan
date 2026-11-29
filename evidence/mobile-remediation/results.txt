@@ -1,0 +1,43 @@
+﻿Rice First consolidated remediation verification
+
+Reconciled source
+- Base deployed revision 381d057.
+- Compared all four changed source files in recovery commit 8800128553af19d3ad2fc7a32e6be215558beaea.
+- Preserved unfinished local source and screenshots, and retained recovery ancestry.
+- Incorporated explicit previous-mode writer release and actual cell-rectangle scroll correction.
+- Kept the local foreground fencing and verified, coordinated update protocol. Recovery's lease-expiry wait and close-all-tabs update notice did not meet the consolidated request.
+- Preserved the existing 330 px board geometry and requested font weight 650.
+
+Environment and scope
+- Windows desktop Chrome, Playwright touch emulation, real IndexedDB.
+- Browser regression covers 320, 360, 390, 412, 1280 widths.
+- No real Android/iPhone verification.
+- Synthetic screenshots only.
+
+Results
+PASS reproductions on 381d057: second tab required takeover; worker stayed waiting with tabs open.
+PASS 76 consecutive ACKed bags, including complete visibility at 25 -> 26 and 75 -> 76.
+PASS pending digits mirrored in selected cell and large live output.
+PASS one column tone after ACK, edit/delete/undo, offline reload and cold restart.
+PASS pending input retained after simulated transaction abort.
+PASS existing sheet and bag survived legacy worker update after legacy clients closed.
+PASS farmer rename/year and multiple sheets, independent backup restore.
+PASS partial farmer amount uses known subtotal with one completeness notice.
+PASS 499.5 kg in every column fits at 320 px with at least 4 px side space.
+PASS exact positive, negative, zero and nonterminating rational calculation display.
+PASS all 19 accepted A/B tests. Engine source unchanged.
+PASS focused writer recovery, background ownership attempts rejected.
+PASS corrupt release rejected before activation.
+PASS update with two open tabs deferred for simulated voice, confirmation, pending digits and a deliberately delayed save.
+PASS both tabs reloaded onto the same pinned release, including nested module URLs.
+PASS settings release identifier and offline restart retained four test bags.
+
+Reproduce from the engineering checkout
+Set PWTEST to an installed playwright-core module directory.
+node evidence/mobile-remediation/browser-regression.cjs
+node evidence/mobile-remediation/update-regression.cjs
+The update test uses a synthetic next release in memory and simulated SpeechRecognition callbacks.
+
+Remaining limitations
+The already-deployed 381d057 script cannot respond to the new safe-update handshake. Its windows must close once to let this first coordinated release install. Subsequent releases coordinate automatically. A suspended tab that cannot reply keeps an update waiting safely until it returns or closes.
+Real-device acceptance and actual offline Vietnamese speech recognition remain with Owner.

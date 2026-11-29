@@ -25,7 +25,13 @@ catch (e) {
         groupError = message(e);
     } }
 const btn = (act, label, cls = '', disabled = false, value = '', aria = '') => `<button type="button" data-act="${esc(act)}"${value ? ` data-value="${esc(value)}"` : ''}${cls ? ` class="${esc(cls)}"` : ''}${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
-const dis = () => busy || !writable;
+const releaseVersion='2026.11.29.7';
+let updateFrozen=false, voiceStarting=false, voiceSaving=false;
+const foreground=()=>document.visibilityState==='visible' && document.hasFocus();
+const dis = () => busy || !writable || updateFrozen;
+function fenced(operation) {
+    return navigator.locks ? navigator.locks.request('snd-rice-write-'+mode,operation) : operation();
+}
 const kg = (q) => mass(q).replace(/ kg$/, '');
 function sheetRows(p, detail=false, err=calcError, amount=true) {
     const rows=[['Số bao',p?.count??'—'],['Tổng gộp',mass(p?.grossGram??null)],['Trừ bì',mass(p?.tareGram??null)],['Sau trừ bì',mass(p?.physicalNetGram??null)],['KL tính tiền',mass(p?.settlementGram??null)],['Đơn giá',p?.priceVndPerKg?integerText(p.priceVndPerKg)+' đ/kg':'—']];
@@ -70,7 +76,7 @@ function loadDates() {
     void store.creationDates(head).then(dates=>{
         if(head.generation!==generation)return;
         for(const [id,date] of dates) createdOn.set(id,date);
-        if(listOpen && !modal && !busy) render();
+        if(dates.size && listOpen && !modal && !busy) render();
     }).catch(()=>{});
 }
 const dateFor=id=>createdOn.has(id)?shortDate.format(new Date(createdOn.get(id))):'';
@@ -97,9 +103,9 @@ function tareAgreement(terms) {
 function signedMass(value) {
     return (value && BigInt(value.numerator)>0n?'+':'')+mass(value??null);
 }
-let awaitingLease=false;
+let needsForegroundClaim=false;
 function saveSession() {
-    if (!head || !writable || busy) return;
+    if (!head || !writable || busy || !foreground()) return;
     remember('session-'+mode,{generation:head.generation, listOpen, farmerId, keyboardOpen,
         sheetId:sheet?.sheetId, revision:sheet?.revisionId, position:sheet?.position, buffer});
 }
@@ -116,13 +122,14 @@ function recoverSession() {
 }
 function summaryCard(act,id,title,subtitle,count,net,settlement,price,amount,coverage,gross,tare) {
     const farmer = act==='farmer';
-    const measure=(key,value,format)=>{
-        const metric=coverage?.[key];
-        if(metric?.completeness==='PARTIAL')
-            return format(metric.knownSubtotal)+' · '+metric.knownSheetCount+'/'+(Number(metric.knownSheetCount)+Number(metric.missingSheetCount))+' phiếu';
-        return format(value);
-    };
-    const rows=[...(!farmer?[['Khối lượng cân',mass(gross??null)],['Tổng trừ bì',mass(tare??null)]]:[]),['Sau trừ bì',measure('physicalNetGram',net,mass)],['KL tính tiền',measure('settlementGram',settlement,mass)],['Đơn giá',price],['Tiền tính theo giá',measure('amountVnd',amount,money)]];
+    if(farmer){
+        const metric=coverage?.amountVnd;
+        const partial=metric?.completeness==='PARTIAL';
+        const missing=metric?.missingSheetCount??0;
+        const total=partial?metric.knownSubtotal:amount;
+        return `<button type="button" class="summary-card group-card" data-act="farmer" data-value="${esc(id)}"><span class="summary-title">${svg('folder')}<strong>${esc(title)}</strong>${svg('forward')}</span><small>${esc(subtitle)}</small><span class="card-measures"><span>Số bao<b>${esc(count)}</b></span><span>Khối lượng cân<b>${esc(mass(gross??null))}</b></span><span>${partial?'Tiền đã tính':'Tiền tính theo giá'}<b>${esc(money(total))}</b></span></span>${Number(missing)>0?`<span class="partial-note">Còn ${esc(missing)} phiếu chưa tính xong</span>`:''}</button>`;
+    }
+    const rows=[...(!farmer?[['Khối lượng cân',mass(gross??null)],['Tổng trừ bì',mass(tare??null)]]:[]),['Sau trừ bì',mass(net)],['KL tính tiền',mass(settlement)],['Đơn giá',price],['Tiền tính theo giá',money(amount)]];
     return `<button type="button" class="summary-card ${farmer?'group-card':'sheet-card'}" data-act="${act}" data-value="${esc(id)}"><span class="summary-title">${svg(farmer?'folder':'sheet')}<strong>${esc(title)}</strong>${svg('forward')}</span><small>${esc(subtitle)}</small><span class="card-measures"><span>Số bao<b>${esc(count)}</b></span>${rows.map(([name,value])=>`<span>${name}<b>${esc(value)}</b></span>`).join('')}</span></button>`;
 }
 function renderList() {
@@ -137,8 +144,8 @@ function renderList() {
     const cards=ledger.groups.map(g=>{
         let p;try{p=groupPreview(groupSnapshot(g))}catch{}
         const rates=[...new Set(g.sheets.map(sh=>sh.terms.priceText))];
-        const date=dateFor(g.groupId), meta=[g.year,g.sheets.length+' phiếu',date].filter(Boolean).join(' · ');
-        return summaryCard('farmer',g.groupId,g.label,meta,p?.count??'—',p?.coverage.physicalNetGram.completeValue??null,p?.coverage.settlementGram.completeValue??null,rates.length>1?'Nhiều mức':priceLabel(rates[0]),p?.coverage.amountVnd.completeValue??null,p?.coverage);
+        const meta=g.year+' · '+g.sheets.length+' phiếu';
+        return summaryCard('farmer',g.groupId,g.label,meta,p?.count??'—',p?.coverage.physicalNetGram.completeValue??null,p?.coverage.settlementGram.completeValue??null,rates.length>1?'Nhiều mức':priceLabel(rates[0]),p?.coverage.amountVnd.completeValue??null,p?.coverage,p?.grossGram);
     });
     return '<div class="list-heading"><h2>Nông dân</h2>'+btn('modal','＋ Thêm nông dân','er-primary',dis(),'farmer-new')+'</div>'+(cards.join('')||'<p class="empty-list">Chưa có nông dân.</p>');
 }
@@ -168,6 +175,15 @@ function renderBoards(scroller, reveal=false) {
         scroller.innerHTML=`<div style="height:${boardOffset(start)}px"></div>${blocks.join('')}<div style="height:${boardOffset(sheet.boards+1)-boardOffset(end+1)}px"></div>`;
     }
     if(reveal || scroller.scrollTop!==boardScroll) scroller.scrollTop=boardScroll;
+    if(reveal){
+        const cell=scroller.querySelector('[data-slot][aria-pressed=true]');
+        if(cell){
+            const rect=cell.getBoundingClientRect(), view=scroller.getBoundingClientRect();
+            if(rect.bottom>view.bottom-2)scroller.scrollTop+=Math.ceil(rect.bottom-view.bottom+2);
+            else if(rect.top<view.top+2)scroller.scrollTop-=Math.ceil(view.top+2-rect.top);
+            boardScroll=scroller.scrollTop;
+        }
+    }
     mirrorBuffer();
 }
 function mirrorBuffer(){
@@ -225,7 +241,7 @@ function dialogContents() {
             body = '<div class="data-actions">'+btn('history','Lịch sử')+btn('backup','Sao lưu')+btn('pick-file','Khôi phục từ tệp')+btn('archives','Bản lưu trước khôi phục')+
                 btn('sound',soundOn?'Âm báo hết cột · Bật':'Âm báo hết cột · Tắt')+(s&&!listOpen?btn('modal','Giá và trừ bì','',dis(),'terms'):'')+
                 btn('modal','Giá chọn nhanh','','','prices')+btn('switch',mode==='practice'?'Mở kho phiếu thứ hai':'Mở kho phiếu thứ nhất','',busy,mode==='practice'?'ledger':'practice')+
-                '</div><input type="file" id="backup-input" accept=".json,application/json" hidden>';
+                `</div><small class="release-version">Phiên bản ${releaseVersion}</small>`+'<input type="file" id="backup-input" accept=".json,application/json" hidden>';
             break;
         case 'prices':
             title = 'Giá chọn nhanh';
@@ -275,7 +291,7 @@ function render() {
     const previous = old?.dataset.act && old?.dataset.value ? { act: old.dataset.act, value: old.dataset.value } : null;
     const w = !listOpen && !!sheet && state().route==='weigh';
     const brand = `<span class="er-brand">${icon} Sổ Nông Dân</span>`;
-    root.innerHTML = `<div class="ledger-shell er-app ${w?'er-weigh':''}" aria-busy="${busy}"><main class="er-main"><header class="er-header">${w?iconButton('list','back','Danh sách phiếu',busy):currentFarmer()?iconButton('farmers','back','Danh sách nông dân',busy):''}<h1>${w?esc(sheet.label):currentFarmer()?esc(currentFarmer().label):brand}</h1>${iconButton('modal','settings','Cài đặt',busy,'settings')}</header>${!writable?'<p>Phiếu đang mở ở phiên khác.</p>'+btn('takeover','Tiếp quản nhập'):''}${error&&!modal?`<p class="er-error" role="alert">${esc(error)}</p>`:''}${w?weigh():renderList()}</main></div>${dialogContents()}`;
+    root.innerHTML = `<div class="ledger-shell er-app ${w?'er-weigh':''}" aria-busy="${busy}"><main class="er-main"><header class="er-header">${w?iconButton('list','back','Danh sách phiếu',busy):currentFarmer()?iconButton('farmers','back','Danh sách nông dân',busy):''}<h1>${w?esc(sheet.label):currentFarmer()?esc(currentFarmer().label):brand}</h1>${iconButton('modal','settings','Cài đặt',busy,'settings')}</header>${error&&!modal?`<p class="er-error" role="alert">${esc(error)}</p>`:''}${w?weigh():renderList()}</main></div>${dialogContents()}`;
     if(w){
         const scroller=root.querySelector('.board-scroll');
         renderBoards(scroller,focusCell&&!busy);
@@ -303,7 +319,7 @@ function guard() { if (buffer)
 function active(l, s) { const g = l.groups.find(g => g.groupId === s.groupId); const sh = g?.sheets.find(x => x.sheetId === s.sheetId); if (!sh)
     throw Error('UNKNOWN_SHEET'); return sh; }
 /** Only the durable ACK publishes a new cursor, new revision, or clears the volatile input. */
-async function mutate(kind, fn, clear = false, audible = false, close = true) { if (busy || !writable)
+async function mutate(kind, fn, clear = false, audible = false, close = true) { if (dis() || document.hidden)
     return false; error = ''; let next; try {
     next = jsonClone(head.state);
     const l = materialize(next, newIds());
@@ -315,7 +331,7 @@ catch (e) {
     render();
     return false;
 } busy = true; render(); try {
-    head = await store.commit(head, next, kind);
+    head = await fenced(()=>store.commit(head, next, kind));
     if (clear)
         buffer = '';
     if (close)
@@ -336,13 +352,19 @@ finally {
     busy = false;
     render();
 } }
-async function changeMode(m, force = false) { if (busy)
-    return; guard(); busy = true; try {
-    const x = await store.claim(m, force);
+async function changeMode(m, resume=false) { if (busy || updateFrozen)
+    return; if(!resume)guard(); busy = true; try {
+    if(head && writable && head.mode!==m){
+        await store.release(head);
+        writable=false;
+    }
+    const x = await (navigator.locks?navigator.locks.request('snd-rice-write-'+m,()=>store.claim(m,foreground)):store.claim(m,foreground));
+    const same=resume && head?.generation===x.head.generation && head.version===x.head.version;
     head = x.head;
-    writable = x.writable;
-    awaitingLease = !writable;
+    writable = x.writable && foreground();
+    needsForegroundClaim = !writable;
     mode = m;
+    if(same && modal){const form=root.querySelector('form');if(form)formDraft=Object.fromEntries(new FormData(form));return;}
     loadDates();
     try {
         localStorage.setItem('snd-rice-mode', m);
@@ -430,7 +452,7 @@ catch (e) {
     voiceStop = null;
     throw e;
 } }
-async function action(a, v) { if (busy)
+async function action(a, v) { if (busy || updateFrozen || document.hidden)
     return; error = ''; if (voiceStop && a !== 'close') {
     voiceStop();
     voiceStop = null;
@@ -515,10 +537,10 @@ async function action(a, v) { if (busy)
         render();
         break;
     case 'voice':
-        await startVoice();
+        voiceStarting=true;try{await startVoice()}finally{voiceStarting=false}
         break;
     case 'voice-confirm': {
-        const q = [...voiceQueue];
+        voiceSaving=true;try{const q = [...voiceQueue];
         modal = '';
         voiceQueue = [];
         for (const raw of q) {
@@ -532,23 +554,12 @@ async function action(a, v) { if (busy)
             if (!ok)
                 break;
         }
+        } finally {voiceSaving=false}
         break;
     }
     case 'switch':
         farmerId=null;listOpen=true;
         await changeMode(v);
-        break;
-    case 'takeover':
-        if (confirm('Tiếp quản trên tab này? Tab cũ sẽ không còn quyền ghi.')) {
-            buffer = '';
-            await changeMode(mode, true);
-        }
-        break;
-    case 'reload':
-        if (!buffer || confirm('Bỏ số chưa xác nhận và mở lại để đối chiếu?')) {
-            buffer = '';
-            await changeMode(mode);
-        }
         break;
     case 'backup':
         await downloadBackup();
@@ -585,7 +596,7 @@ async function action(a, v) { if (busy)
         busy = true;
         render();
         try {
-            head = await store.restore(head, backup);
+            head = await fenced(()=>store.restore(head, backup));
             listOpen=true;farmerId=null;
             loadDates();
             modal = '';
@@ -615,7 +626,7 @@ async function action(a, v) { if (busy)
 } }
 root.addEventListener('click', e => { const b = e.target.closest('button[data-act]'); if (!b || b.disabled)
     return; e.preventDefault(); void action(b.dataset.act, b.dataset.value ?? '').catch(e => { error = message(e); render(); }); });
-root.addEventListener('submit', e => { const f = e.target; if (!f.dataset.form || busy)
+root.addEventListener('submit', e => { const f = e.target; if (!f.dataset.form || busy || updateFrozen || document.hidden)
     return; e.preventDefault(); const d = Object.fromEntries(Array.from(new FormData(f), ([k, v]) => [k, String(v)])); formDraft = d; void (async () => { guard(); if (f.dataset.form === 'prices') {
     const prices=d.prices.split(',').map(x=>x.trim()).filter(Boolean);
     if(prices.some(x=>!(/^[1-9][0-9]{0,11}$/).test(x))) throw Error('Đơn giá phải là số nguyên dương.');
@@ -693,15 +704,29 @@ window.addEventListener('resize', () => {
     const scroller=root.querySelector('.board-scroll');
     if(scroller && !modal) renderBoards(scroller,true);
 });
-window.addEventListener('pagehide',()=>{
-    if(writable && !busy && head) {
-        saveSession();
-        void store.release(head).catch(()=>{});
-    }
+function resumeWriter(check=false){
+    if(!head || !foreground() || busy || updateFrozen)return;
+    if(check || !writable || needsForegroundClaim) void changeMode(mode,true);
+}
+function stepAside(){
+    if(!head)return;
+    writable=false;needsForegroundClaim=true;
+    if(!busy)void store.release(head).catch(()=>{});
+}
+// A passive window follows the acknowledged session without ever claiming a writer epoch.
+window.addEventListener('storage',async event=>{
+    if(event.key!=='snd-ui-session-'+mode || foreground() || writable || busy || modal || !head)return;
+    const expected=head;
+    const next=await store.read(mode).catch(()=>null);
+    if(!next || head!==expected || foreground() || writable || busy || modal)return;
+    head=next;buffer='';refreshModels();recoverSession();render();
 });
-window.addEventListener('pageshow',event=>{
-    if(event.persisted && head && !busy){buffer='';void changeMode(mode);}
-});
+window.addEventListener('blur',stepAside);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')stepAside();else resumeWriter(true)});
+window.addEventListener('focus',()=>resumeWriter(true));
+window.addEventListener('pagehide',stepAside);
+window.addEventListener('pageshow',e=>{if(e.persisted)resumeWriter(true)});
+document.addEventListener('pointerdown',()=>resumeWriter(),{capture:true});
 window.addEventListener('beforeunload', e => { if (busy || buffer || voiceStop) {
     e.preventDefault();
     e.returnValue = '';
@@ -717,17 +742,45 @@ async function init() { try {
     catch { }
     await changeMode(m);
     setInterval(() => {
-        if(awaitingLease && !busy && head.lease<=Date.now() && document.visibilityState==='visible'){
-            buffer='';void changeMode(mode);return;
-        }
-        if (!busy && writable)
-        void store.heartbeat(head).then(h => { if (h.generation === head.generation && h.epoch === head.epoch && h.version === head.version)
-            head = h; }).catch(e => { writable = false; error = message(e); render(); }); }, 12000);
+        if(!foreground())return;
+        if(needsForegroundClaim && !busy){resumeWriter();return;}
+        if(!busy && writable){
+            const expected=head;
+            void store.heartbeat(expected).catch(()=>{
+                if(head===expected){writable=false;needsForegroundClaim=false;}
+            });
+        }},3000);
     void voiceAvailable().then(v => { voiceOK = v; if (v && !busy && !modal)
         render(); });
     if ('serviceWorker' in navigator) {
-        void navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => { offlineReady = true; if (!busy && !modal)
-            render(); }).catch(() => { });
+        const workers=navigator.serviceWorker;
+        let token='',registration,initialController=workers.controller;
+        const safe=()=>!!head && !busy && !buffer && !modal && !voiceStop && !voiceStarting && !voiceSaving && !voiceQueue.length;
+        const offer=()=>{if(workers.controller && registration?.active && registration.waiting && registration.waiting!==registration.active && safe() && !updateFrozen)registration.waiting.postMessage({type:'offer-update'})};
+        workers.addEventListener('message',event=>{
+            const data=event.data;
+            if(data?.type==='prepare-update'){
+                const ready=Date.now()<data.deadline && safe() && (!updateFrozen || token===data.token);
+                if(ready){saveSession();token=data.token;updateFrozen=true;}
+                event.ports[0]?.postMessage({ready});
+            }else if(data?.type==='cancel-update' && token===data.token){
+                updateFrozen=false;token='';resumeWriter();
+            }
+        });
+        workers.addEventListener('controllerchange',()=>{
+            if(updateFrozen || (initialController && safe())) location.reload();
+            initialController=workers.controller;
+        });
+        workers.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
+            registration=reg;offer();
+            reg.addEventListener('updatefound',()=>{
+                const worker=reg.installing;
+                worker?.addEventListener('statechange',()=>{if(worker.state==='installed')offer()});
+            });
+            setInterval(offer,2500);
+            window.addEventListener('focus',()=>{offer();void reg.update().catch(()=>{})});
+            return workers.ready;
+        }).then(()=>{offlineReady=true}).catch(()=>{});
     }
 }
 catch (e) {

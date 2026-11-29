@@ -222,8 +222,8 @@ export class LocalStore {
     } this.tab = tab; }
     async open() { this.db = await new Promise((resolve, reject) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => { const db = r.result; db.createObjectStore('heads', { keyPath: 'mode' }); const j = db.createObjectStore('journal', { keyPath: ['mode', 'generation', 'version'] }); j.createIndex('generation', ['mode', 'generation']); db.createObjectStore('receipts', { keyPath: ['mode', 'generation', 'mutationId'] }); db.createObjectStore('archives', { keyPath: ['mode', 'generation'] }); }; r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); r.onblocked = () => reject(Error('DATABASE_BLOCKED')); }); this.db.onversionchange = () => this.db.close(); }
     async read(mode) { const t = this.db.transaction('heads'); return req(t.objectStore('heads').get(mode)); }
-    async claim(mode, force = false) { const t = rw(this.db, ['heads']); return txRun(t, async () => { const st = t.objectStore('heads'); let h = await req(st.get(mode)); if (!h)
-        h = { mode, datasetId: uuid(), generation: uuid(), version: 0, epoch: 0, writer: '', tab: '', lease: 0, state: empty() }; validate(h.state); if (h.writer && h.lease > Date.now() && h.tab !== this.tab && !force)
+    async claim(mode, mayWrite) { const t = rw(this.db, ['heads']); return txRun(t, async () => { const st = t.objectStore('heads'); let h = await req(st.get(mode)); if (!h)
+        h = { mode, datasetId: uuid(), generation: uuid(), version: 0, epoch: 0, writer: '', tab: '', lease: 0, state: empty() }; validate(h.state); if (!mayWrite())
         return { head: h, writable: false }; h = { ...h, epoch: h.epoch + 1, writer: this.writer, tab: this.tab, lease: Date.now() + LEASE }; await req(st.put(h)); return { head: h, writable: true }; }); }
     async release(expected) {
         const tx = rw(this.db, ['heads']);
