@@ -116,7 +116,16 @@ jobs:
       - name: Build isolated Android microphone probe
         if: github.ref_name == 'engineering/rice-mobile-v1'
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          export ANDROID_HOME="$RUNNER_TEMP/rice-android-sdk"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          mkdir -p "$ANDROID_HOME"
+          tool_zip="$RUNNER_TEMP/rice-android-tools.zip"
+          curl --fail --location --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$tool_zip"
+          printf '%s  %s\n' '2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258' "$tool_zip" | sha256sum -c -
+          unzip -q "$tool_zip" -d "$ANDROID_HOME"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/bin/sdkmanager"
+          yes | "$sdkmanager" --sdk_root="$ANDROID_HOME" --licenses >/dev/null
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0"
           bash evidence/mobile-remediation/android-probe/build.sh "$RICE_EVIDENCE_DIR"
 
       - name: Upload screenshots, logs and verification results
