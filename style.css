@@ -106,3 +106,11 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 .review-lead>div{padding:12px 8px;text-align:center;background:#e6eee4;border-radius:5px}
 .review-lead>div+div{background:#f6efde}.review-lead small,.review-amount small{font-size:14px}.review-lead strong{display:block;font-size:clamp(23px,6vw,32px);color:var(--deep)}
 .review-detail .er-rows{margin:10px 0}.review-detail .review-amount{border-radius:5px;background:var(--deep);color:white}.review-detail .review-amount strong,.review-detail .review-amount small{color:white}
+.weigh-board .er-grid button strong{font-size:clamp(26px,7.25vw,30px);line-height:1;letter-spacing:-.04em;font-weight:720}
+.weigh-board .er-grid button small{font-size:10px;line-height:1}
+.entry-dock .er-keypad button.digit{font-size:clamp(32px,9vw,36px);line-height:1;color:#122719;font-weight:700;padding-block:2px}
+.weigh-board .er-columns>div{min-width:0;padding:1px 0}
+.weigh-board .er-columns small{font-size:clamp(9px,2.6vw,11px);line-height:1;margin:0}
+.weigh-board .er-columns strong{font-size:clamp(21px,6.2vw,28px);line-height:1.08;font-weight:750;color:#172d21;letter-spacing:-.055em;white-space:nowrap}
+.entry-tools{height:auto;min-height:56px}.live-entry{margin-right:auto;display:grid;align-content:center}
+.entry-tools #cursor{font-size:12px;line-height:1.2}.live-entry output{font-size:clamp(30px,8vw,36px);font-weight:750;line-height:1;letter-spacing:.04em;color:var(--deep)}

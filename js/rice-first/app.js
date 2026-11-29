@@ -89,7 +89,32 @@ function iconButton(act, name, label, disabled=false, value='') {
     return `<button type="button" class="icon-button" data-act="${act}" data-value="${esc(value)}" aria-label="${esc(label)}" ${disabled?'disabled':''}>${svg(name)}</button>`;
 }
 const priceLabel = value => value ? integerText(value)+' đ/kg' : '—';
-function summaryCard(act,id,title,subtitle,count,net,settlement,price,amount,coverage) {
+function tareAgreement(terms) {
+    if (terms.noTare) return 'Không trừ bì';
+    if (!terms.hasTare) return 'Chưa xác định';
+    return integerText(terms.agreedBagCountText)+' bao / '+terms.tareKgText.replace('.',',')+' kg';
+}
+function signedMass(value) {
+    return (value && BigInt(value.numerator)>0n?'+':'')+mass(value??null);
+}
+let awaitingLease=false;
+function saveSession() {
+    if (!head || !writable || busy) return;
+    remember('session-'+mode,{generation:head.generation, listOpen, farmerId, keyboardOpen,
+        sheetId:sheet?.sheetId, revision:sheet?.revisionId, position:sheet?.position, buffer});
+}
+function recoverSession() {
+    const saved=preference('session-'+mode,null);
+    const matches=saved?.generation===head.generation;
+    listOpen=matches?saved.listOpen!==false:state().route!=='weigh';
+    farmerId=matches?saved.farmerId:state().groupId;
+    if(!sheet || state().route!=='weigh')listOpen=true;
+    keyboardOpen=!matches || saved.keyboardOpen!==false;
+    if(matches && !listOpen && saved.sheetId===sheet.sheetId && saved.revision===sheet.revisionId &&
+       saved.position===sheet.position && /^[0-9]{0,3}$/.test(saved.buffer)) buffer=saved.buffer;
+    focusCell=!listOpen;
+}
+function summaryCard(act,id,title,subtitle,count,net,settlement,price,amount,coverage,gross,tare) {
     const farmer = act==='farmer';
     const measure=(key,value,format)=>{
         const metric=coverage?.[key];
@@ -97,7 +122,7 @@ function summaryCard(act,id,title,subtitle,count,net,settlement,price,amount,cov
             return format(metric.knownSubtotal)+' · '+metric.knownSheetCount+'/'+(Number(metric.knownSheetCount)+Number(metric.missingSheetCount))+' phiếu';
         return format(value);
     };
-    const rows=[['Sau trừ bì',measure('physicalNetGram',net,mass)],['KL tính tiền',measure('settlementGram',settlement,mass)],['Đơn giá',price],['Thành tiền',measure('amountVnd',amount,money)]];
+    const rows=[...(!farmer?[['Khối lượng cân',mass(gross??null)],['Tổng trừ bì',mass(tare??null)]]:[]),['Sau trừ bì',measure('physicalNetGram',net,mass)],['KL tính tiền',measure('settlementGram',settlement,mass)],['Đơn giá',price],['Tiền tính theo giá',measure('amountVnd',amount,money)]];
     return `<button type="button" class="summary-card ${farmer?'group-card':'sheet-card'}" data-act="${act}" data-value="${esc(id)}"><span class="summary-title">${svg(farmer?'folder':'sheet')}<strong>${esc(title)}</strong>${svg('forward')}</span><small>${esc(subtitle)}</small><span class="card-measures"><span>Số bao<b>${esc(count)}</b></span>${rows.map(([name,value])=>`<span>${name}<b>${esc(value)}</b></span>`).join('')}</span></button>`;
 }
 function renderList() {
@@ -105,7 +130,7 @@ function renderList() {
     if(farmer){
         const cards=farmer.sheets.map(sh=>{
             let p;try{p=sheetPreview(sh.content())}catch{}
-            return summaryCard('open-sheet',sh.sheetId,sh.label,dateFor(sh.sheetId),p?.count??sh.content().slots.filter(x=>x.bag).length,p?.physicalNetGram??null,p?.settlementGram??null,priceLabel(sh.terms.priceText),p?.amountVnd??null);
+            return summaryCard('open-sheet',sh.sheetId,sh.label,dateFor(sh.sheetId),p?.count??sh.content().slots.filter(x=>x.bag).length,p?.physicalNetGram??null,p?.settlementGram??null,priceLabel(sh.terms.priceText),p?.amountVnd??null,null,p?.grossGram,p?.tareGram);
         });
         return `<div class="farmer-tools"><span>Năm ${esc(farmer.year)} · ${cards.length} phiếu</span>${btn('modal','Sửa nông dân','text-button',dis(),'farmer-edit')}</div><div class="list-heading"><h2>Phiếu cân</h2>${btn('modal','＋ Tạo phiếu','er-primary',dis(),'sheet-new')}</div>${cards.join('') || '<p class="empty-list">Chưa có phiếu cân.</p>'}`;
     }
@@ -137,7 +162,7 @@ function renderBoards(scroller, reveal=false) {
             blocks.push(`<section class="weigh-board"><header><h2>Bảng ${n}</h2><strong>${board?esc(mass(board.grossGram)):preview?'0 kg':'—'}</strong></header><div class="er-grid">${boardPositions(n).map(pos=>{
                 const raw=sheet.bag(pos)?.raw, on=pos===sheet.position;
                 return `<button data-act="slot" data-slot="${pos}" data-value="${pos}" aria-label="Bao ${pos}, ${raw?esc(rawWeightDisplay(raw)):'trống'}" aria-pressed="${on}" ${dis()?'disabled':''}><small>${pos}</small><strong>${raw?esc(rawWeightDisplay(raw).replace(' kg','')):'—'}</strong></button>`;
-            }).join('')}</div><div class="er-columns">${[1,2,3,4,5].map(i=>{const col=preview?.columns.find(x=>x.index===String((n-1)*5+i));return `<div><small>Cột ${i}</small><strong>${col?esc(kg(col.grossGram)):preview?'0':'—'}</strong></div>`}).join('')}</div></section>`);
+            }).join('')}</div><div class="er-columns">${[1,2,3,4,5].map(i=>{const col=preview?.columns.find(x=>x.index===String((n-1)*5+i));return `<div role="group" aria-label="Tổng cột ${i}, ki-lô-gam"><small aria-hidden="true">C${i}</small><strong>${col?esc(kg(col.grossGram)):preview?'0':'—'}</strong></div>`}).join('')}</div></section>`);
             if(n%3===0){const page=preview?.pages.find(p=>p.index===String(n/3));blocks.push(`<div class="page-total">Tổng trang ${n/3}<b>${page?esc(mass(page.grossGram)):preview?'0 kg':'—'}</b></div>`)}
         }
         scroller.innerHTML=`<div style="height:${boardOffset(start)}px"></div>${blocks.join('')}<div style="height:${boardOffset(sheet.boards+1)-boardOffset(end+1)}px"></div>`;
@@ -147,17 +172,19 @@ function renderBoards(scroller, reveal=false) {
 }
 function mirrorBuffer(){
     const cell=root.querySelector('[data-slot][aria-pressed=true]');
-    if(!cell)return;
-    cell.classList.toggle('pending',!!buffer);
+    const digits=buffer?buffer.padEnd(3,'·'):sheet.bag(sheet.position)?rawWeightDisplay(sheet.bag(sheet.position).raw).replace(' kg',''):'···';
+    const display=root.querySelector('#live-entry');
+    if(display) display.textContent=digits;
+    if(cell){cell.classList.toggle('pending',!!buffer);
     cell.querySelector('strong').textContent=buffer?buffer.padEnd(3,'·'):sheet.bag(sheet.position)?rawWeightDisplay(sheet.bag(sheet.position).raw).replace(' kg',''):'—';
-    cell.setAttribute('aria-label','Bao '+sheet.position+', '+(buffer?'chưa lưu '+buffer:sheet.bag(sheet.position)?rawWeightDisplay(sheet.bag(sheet.position).raw):'trống'));
+    cell.setAttribute('aria-label','Bao '+sheet.position+', '+(buffer?'chưa lưu '+buffer:sheet.bag(sheet.position)?rawWeightDisplay(sheet.bag(sheet.position).raw):'trống'));}
     const undo=root.querySelector('.entry-tools [data-act=undo]'); if(undo)undo.disabled=dis()||!!buffer||!sheet.canUndo;
     const status=root.querySelector('#cursor');
     if(status)status.textContent='Bao '+sheet.position+(busy?' · Đang lưu':buffer==='000'?' · Phải lớn hơn 0':buffer?' · Chưa lưu':'');
 }
 function weigh() {
     const p=preview;
-    return `<section class="scale-stats"><div><small>Tổng gộp</small><strong>${p?esc(kg(p.grossGram)):'—'} <em>kg</em></strong></div><div><small>Số bao</small><strong id="bag-count">${p?.count??'—'}</strong></div>${btn('modal','Chi tiết','review-link',busy,'review')}</section><div class="board-scroll" aria-label="Các bảng cân" tabindex="0"></div>${keyboardOpen?`<section class="entry-dock"><div class="entry-tools"><strong id="cursor">Bao ${sheet.position}</strong>${sheet.bag(sheet.position)?btn('delete','Xóa bao','context-delete',dis()||!!buffer):''}${iconButton('undo','undo','Hoàn tác',dis()||!!buffer||!sheet.canUndo)}${iconButton('hide-keys','hide','Ẩn bàn phím')}</div><div class="er-keypad">${[1,2,3,4,5,6,7,8,9].map(n=>btn('key',String(n),'digit',dis(),String(n))).join('')}${iconButton('voice','mic',voiceOK?'Nhập giọng nói':'Giọng nói ngoại tuyến chưa khả dụng',dis()||!voiceOK||!!buffer||!!sheet.bag(sheet.position))}${btn('key','0','digit',dis(),'0')}${iconButton('key','erase','Xóa một số',dis(),'⌫')}</div></section>`:''}`;
+    return `<section class="scale-stats"><div><small>Khối lượng cân</small><strong>${p?esc(kg(p.grossGram)):'—'} <em>kg</em></strong></div><div><small>Số bao</small><strong id="bag-count">${p?.count??'—'}</strong></div>${btn('modal','Chi tiết','review-link',busy,'review')}</section><div class="board-scroll" aria-label="Các bảng cân" tabindex="0"></div>${keyboardOpen?`<section class="entry-dock"><div class="entry-tools"><div class="live-entry"><small id="cursor">Bao ${sheet.position}</small><output id="live-entry" aria-label="Số đang nhập"></output></div>${sheet.bag(sheet.position)?btn('delete','Xóa bao','context-delete',dis()||!!buffer):''}${iconButton('undo','undo','Hoàn tác',dis()||!!buffer||!sheet.canUndo)}${iconButton('hide-keys','hide','Ẩn bàn phím')}</div><div class="er-keypad">${[1,2,3,4,5,6,7,8,9].map(n=>btn('key',String(n),'digit',dis(),String(n))).join('')}${iconButton('voice','mic',voiceOK?'Nhập giọng nói':'Giọng nói ngoại tuyến chưa khả dụng',dis()||!voiceOK||!!buffer||!!sheet.bag(sheet.position))}${btn('key','0','digit',dis(),'0')}${iconButton('key','erase','Xóa một số',dis(),'⌫')}</div></section>`:''}`;
 }
 function field(name, label, value, max = 100, inputMode = 'text') { return `<label>${esc(label)}<input name="${esc(name)}" value="${esc(value)}" maxlength="${max}" inputmode="${inputMode}"></label>`; }
 function dialogContents() {
@@ -185,9 +212,9 @@ function dialogContents() {
             break;
         case 'review':
             title = 'Chi tiết phiếu';
-            body = '<section class="review-detail"><div class="review-lead"><div><small>Tổng gộp</small><strong>'+esc(mass(preview?.grossGram??null))+'</strong></div><div><small>Số bao</small><strong>'+esc(preview?.count??'—')+'</strong></div></div>'+
-                '<dl class="er-rows">'+[['Trừ bì',mass(preview?.tareGram??null)],['Sau trừ bì',mass(preview?.physicalNetGram??null)],['KL tính tiền',mass(preview?.settlementGram??null)],['Đơn giá',sheet.terms.priceText?integerText(sheet.terms.priceText)+' đ/kg':'—']].map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')+
-                '</dl><div class="review-amount"><small>Thành tiền</small><strong>'+esc(money(preview?.amountVnd??null))+'</strong></div></section>'+(calcError?`<p class="er-error">${esc(calcError)}</p>`:'')+btn('modal','Giá và trừ bì','er-wide',dis(),'terms');
+            body = '<section class="review-detail"><div class="review-lead"><div><small>Khối lượng cân</small><strong>'+esc(mass(preview?.grossGram??null))+'</strong></div><div><small>Số bao</small><strong>'+esc(preview?.count??'—')+'</strong></div></div>'+
+                '<dl class="er-rows">'+[['Tỷ lệ bì đã thỏa thuận',tareAgreement(sheet.terms)],['Tổng trừ bì',mass(preview?.tareGram??null)],['Sau trừ bì (chính xác)',mass(preview?.physicalNetGram??null)],['Chênh lệch làm tròn',signedMass(preview?.residualGram)],['Khối lượng tính tiền',mass(preview?.settlementGram??null)],['Đơn giá',sheet.terms.priceText?integerText(sheet.terms.priceText)+' đ/kg':'—']].map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')+
+                '</dl><div class="review-amount"><small>Tiền tính theo giá</small><strong>'+esc(money(preview?.amountVnd??null))+'</strong></div></section>'+(calcError?`<p class="er-error">${esc(calcError)}</p>`:'')+btn('modal','Giá và trừ bì','er-wide',dis(),'terms');
             break;
         case 'group':
             title = selected.label;
@@ -243,6 +270,7 @@ function dialogContents() {
     return `<dialog id="modal" aria-labelledby="modal-title"><header class="er-dialog-head"><h2 id="modal-title">${esc(title)}</h2>${btn('close', '×', '', busy, '', 'Đóng')}</header><div class="er-dialog-body">${error ? `<p class="er-error" role="alert">${esc(error)}</p>` : ''}${body}</div></dialog>`;
 }
 function render() {
+    saveSession();
     const old = document.activeElement;
     const previous = old?.dataset.act && old?.dataset.value ? { act: old.dataset.act, value: old.dataset.value } : null;
     const w = !listOpen && !!sheet && state().route==='weigh';
@@ -313,6 +341,7 @@ async function changeMode(m, force = false) { if (busy)
     const x = await store.claim(m, force);
     head = x.head;
     writable = x.writable;
+    awaitingLease = !writable;
     mode = m;
     loadDates();
     try {
@@ -324,6 +353,7 @@ async function changeMode(m, force = false) { if (busy)
     notice = 'Đã đọc dữ liệu trên thiết bị';
     error = '';
     refreshModels();
+    recoverSession();
 }
 finally {
     busy = false;
@@ -350,7 +380,7 @@ else {
     if (buffer.length >= 3)
         return;
     buffer += k;
-} if (validRaw(buffer) && sheet.bag(sheet.position)) {modal='edit';render();return;}
+} saveSession(); if (validRaw(buffer) && sheet.bag(sheet.position)) {modal='edit';render();return;}
 if (validRaw(buffer) && !sheet.bag(sheet.position)) {
     await commitRaw(buffer);
     return;
@@ -510,8 +540,6 @@ async function action(a, v) { if (busy)
         break;
     case 'takeover':
         if (confirm('Tiếp quản trên tab này? Tab cũ sẽ không còn quyền ghi.')) {
-            if (buffer && !confirm('Số chưa xác nhận sẽ bị bỏ. Hãy đối chiếu phiếu.'))
-                return;
             buffer = '';
             await changeMode(mode, true);
         }
@@ -658,12 +686,21 @@ window.addEventListener('paste', e => { if (!head || listOpen || state().route !
     error = 'Chỉ dán đúng 3 chữ số';
     render();
     return;
-} buffer = v; if (validRaw(v) && !sheet.bag(sheet.position))
+} buffer = v; saveSession(); if (validRaw(v) && !sheet.bag(sheet.position))
     void commitRaw(v).catch(x => { error = message(x); render(); });
 else {if(validRaw(v))modal='edit'; render();} });
 window.addEventListener('resize', () => {
     const scroller=root.querySelector('.board-scroll');
     if(scroller && !modal) renderBoards(scroller,true);
+});
+window.addEventListener('pagehide',()=>{
+    if(writable && !busy && head) {
+        saveSession();
+        void store.release(head).catch(()=>{});
+    }
+});
+window.addEventListener('pageshow',event=>{
+    if(event.persisted && head && !busy){buffer='';void changeMode(mode);}
 });
 window.addEventListener('beforeunload', e => { if (busy || buffer || voiceStop) {
     e.preventDefault();
@@ -679,7 +716,11 @@ async function init() { try {
     }
     catch { }
     await changeMode(m);
-    setInterval(() => { if (!busy && writable)
+    setInterval(() => {
+        if(awaitingLease && !busy && head.lease<=Date.now() && document.visibilityState==='visible'){
+            buffer='';void changeMode(mode);return;
+        }
+        if (!busy && writable)
         void store.heartbeat(head).then(h => { if (h.generation === head.generation && h.epoch === head.epoch && h.version === head.version)
             head = h; }).catch(e => { writable = false; error = message(e); render(); }); }, 12000);
     void voiceAvailable().then(v => { voiceOK = v; if (v && !busy && !modal)

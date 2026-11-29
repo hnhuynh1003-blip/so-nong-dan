@@ -225,6 +225,17 @@ export class LocalStore {
     async claim(mode, force = false) { const t = rw(this.db, ['heads']); return txRun(t, async () => { const st = t.objectStore('heads'); let h = await req(st.get(mode)); if (!h)
         h = { mode, datasetId: uuid(), generation: uuid(), version: 0, epoch: 0, writer: '', tab: '', lease: 0, state: empty() }; validate(h.state); if (h.writer && h.lease > Date.now() && h.tab !== this.tab && !force)
         return { head: h, writable: false }; h = { ...h, epoch: h.epoch + 1, writer: this.writer, tab: this.tab, lease: Date.now() + LEASE }; await req(st.put(h)); return { head: h, writable: true }; }); }
+    async release(expected) {
+        const tx = rw(this.db, ['heads']);
+        return txRun(tx, async () => {
+            const heads = tx.objectStore('heads');
+            const h = await req(heads.get(expected.mode));
+            if (h?.writer === this.writer && h.epoch === expected.epoch && h.generation === expected.generation) {
+                h.lease = 0;
+                await req(heads.put(h));
+            }
+        });
+    }
     async heartbeat(expected) { const t = rw(this.db, ['heads']); return txRun(t, async () => { const st = t.objectStore('heads'); const h = await req(st.get(expected.mode)); if (!h || h.generation !== expected.generation || h.writer !== this.writer || h.epoch !== expected.epoch)
         fail('STALE_WRITER_OR_VERSION'); h.lease = Date.now() + LEASE; await req(st.put(h)); return h; }); }
     async commit(expected, state, kind, mutationId = uuid()) {
