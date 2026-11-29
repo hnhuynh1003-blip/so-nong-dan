@@ -69,7 +69,7 @@ const speak = (page, transcripts) => page.evaluate(alts=>window.deliver(alts),tr
         assert.equal(await locator(page,'voice-confirm').isEnabled(),true);
         assert.equal(await page.evaluate(()=>window.mic.interimResults),true);
         assert.equal(await page.locator('.voice-transcript').innerText(),'462');
-        assert.equal(await page.locator('.voice-weight').innerText(),'46,2 kg');
+        assert.equal(await page.locator('.voice-weight').innerText(),'46.2 kg');
         await page.evaluate(()=>window.deliver([['không rõ '.repeat(20),0.4]],false));
         assert.equal(await page.locator('.voice-dock').evaluate(el=>el.offsetHeight),height);
         assert.equal(await locator(page,'voice-confirm').isEnabled(),false);
@@ -79,7 +79,7 @@ const speak = (page, transcripts) => page.evaluate(alts=>window.deliver(alts),tr
         await page.evaluate(()=>window.mic.onspeechend());
         assert.match(await page.locator('.voice-status').innerText(),/Đang xử lý/);
         await page.evaluate(()=>window.deliver([['462',0.999]],false));
-        assert.equal(await page.locator('.voice-weight').innerText(),'46,2 kg');
+        assert.equal(await page.locator('.voice-weight').innerText(),'46.2 kg');
         await page.screenshot({path:path.join(process.env.RICE_EVIDENCE_DIR,'screenshots','voice-confirm-390.png')});
         await click(page,'voice-confirm');
         await waitCount(page,1);
