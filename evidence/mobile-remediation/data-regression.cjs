@@ -43,6 +43,7 @@ async function sheet(page, name, price, tare, raw) {
     await act(page, 'list');
 }
 async function confirm(page, count) {
+    await page.locator('form[data-form=destroy]').waitFor();
     assert.match(await page.locator('dialog').innerText(), count);
     await page.locator('form[data-form=destroy] button').click();
     assert.ok(await page.locator('form[data-form=destroy]').isVisible(), 'confirmation must be explicit');
