@@ -1,0 +1,117 @@
+name: Rice First verification
+
+on:
+  push:
+    branches:
+      - ci/rice-first-bootstrap
+      - engineering/rice-mobile-v1
+    paths:
+      - '.github/workflows/rice-first-ci.yml'
+      - 'evidence/mobile-remediation/**'
+      - '*.html'
+      - '*.css'
+      - '*.svg'
+      - '*.png'
+      - '*.webmanifest'
+      - 'sw.js'
+      - 'package.json'
+      - '.nojekyll'
+      - 'js/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rice-first-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify exact Rice First source
+    if: vars.RICE_FIRST_CI_FREE_APPROVED == 'true' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      RICE_SOURCE_SHA: ${{ github.ref_name == 'ci/rice-first-bootstrap' && '16de58f629de6d1045f35bf66ae030a381399d48' || github.sha }}
+      RICE_LEGACY_SHA: 381d057941eb57a811db190865f979279fae697c
+    steps:
+      - name: Set isolated paths
+        shell: bash
+        run: |
+          echo "RICE_EVIDENCE_DIR=$RUNNER_TEMP/rice-first-evidence" >> "$GITHUB_ENV"
+          echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/rice-first-chromium" >> "$GITHUB_ENV"
+
+      - name: Check out workflow and test harness
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.11.1'
+
+      - name: Install locked test dependency and its pinned Chromium
+        working-directory: evidence/mobile-remediation/.ci
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node node_modules/playwright-core/cli.js install --with-deps --only-shell chromium
+
+      - name: Verify baseline or engineering candidate
+        shell: bash
+        run: |
+          mkdir -p "$RICE_EVIDENCE_DIR"
+          git cat-file -e "$RICE_SOURCE_SHA^{commit}"
+          git cat-file -e "$RICE_LEGACY_SHA^{commit}"
+          git merge-base --is-ancestor "$RICE_LEGACY_SHA" "$RICE_SOURCE_SHA"
+          source_dir="$RUNNER_TEMP/rice-first-source"
+          git worktree add --detach "$source_dir" "$RICE_SOURCE_SHA"
+          cd "$source_dir"
+          test "$(git rev-parse HEAD)" = "$RICE_SOURCE_SHA"
+          test_dir="$GITHUB_WORKSPACE/evidence/mobile-remediation"
+          {
+            echo "Workflow SHA $GITHUB_SHA"
+            echo "Source SHA $RICE_SOURCE_SHA"
+            echo "Legacy SHA $RICE_LEGACY_SHA"
+            node --version
+            node "$test_dir/.ci/node_modules/playwright-core/cli.js" --version
+            node -e 'const m=require(process.argv[1]); console.log(JSON.stringify(m.browsers.filter(b=>b.name.startsWith("chromium"))))' "$test_dir/.ci/node_modules/playwright-core/browsers.json"
+          } | tee "$RICE_EVIDENCE_DIR/environment.log"
+          status=0
+          run_suite() {
+            name="$1"
+            script="$2"
+            if node "$script" 2>&1 | tee "$RICE_EVIDENCE_DIR/$name.log"; then
+              printf 'PASS %s\n' "$name" | tee -a "$RICE_EVIDENCE_DIR/results.txt"
+            else
+              printf 'FAIL %s\n' "$name" | tee -a "$RICE_EVIDENCE_DIR/results.txt"
+              status=1
+            fi
+          }
+          run_suite integrity "$test_dir/.ci/verify-release.cjs"
+          run_suite browser "$test_dir/browser-regression.cjs"
+          run_suite update "$test_dir/update-regression.cjs"
+          for width in 320 360 390 412 1280; do
+            test -s "$RICE_EVIDENCE_DIR/screenshots/workspace-$width.png" || {
+              echo "Missing screenshot for width $width" | tee -a "$RICE_EVIDENCE_DIR/results.txt"
+              status=1
+            }
+          done
+          {
+            echo "Tested source: `$RICE_SOURCE_SHA`"
+            echo '~~~'
+            cat "$RICE_EVIDENCE_DIR/results.txt"
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Upload screenshots, logs and verification results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rice-first-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.RICE_EVIDENCE_DIR }}
+          retention-days: 3
+          compression-level: 6
+          if-no-files-found: warn
