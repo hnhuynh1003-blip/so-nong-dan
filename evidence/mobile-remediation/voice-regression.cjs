@@ -130,7 +130,7 @@ const speak = (page, transcripts) => page.evaluate(alts=>window.deliver(alts),tr
         assert.equal(await page.evaluate(()=>!!window.mic),false);
         await page.locator('.voice-pad').waitFor();
         if(!await page.locator('#voice-cloud').count())await click(page,'voice-settings');
-        await page.locator('#voice-cloud').check();
+        await page.locator('#voice-cloud').click();
         await page.waitForFunction(()=>window.mic?.processLocally===false);
         await page.evaluate(()=>{window.stale=window.deliver});
         await ctx.setOffline(true);
