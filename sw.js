@@ -1,8 +1,8 @@
-const BUILD='2026.11.30.5';
+const BUILD='2026.11.30.6';
 const CACHE='snd-rice-build-'+BUILD;
 const FILES={
     "index.html": "e083dafa9035320c82a4e6f477621ca8219ff927930141b897b90c75090d1a33",
-    "style.css": "c759af2fead383d11b0596f8fa7e8bb0aee5ec93207cbb8784947a0baad77082",
+    "style.css": "4d392f321199a22d993daf4fc116bfb6260db66e9873faf073ab758fceee33f3",
     "manifest.webmanifest": "144df7794a33241db29bb63be97fa621351913c543e2254bbbdb79bc534a829b",
     "icon.svg": "7387aa120df283cd8be859f2f94507c6e42bc11ba3e528bc2c85d8f6635ca90c",
     "icon-192.png": "19113f3002318d2ae90cbf5e551a40b9689fd111eaa515fa6887a4e02c449a5e",
@@ -12,7 +12,7 @@ const FILES={
     "js/early-release/working.js": "e08f5ec5c47f4621fbb81be20463c23bcfff8c5e6af7dc109efc2fbfea6a627b",
     "js/modules/rice/calculation/index.js": "86bd594d1aec8893637f195a8ccb2d9d37ca5d71d4933c61c6423ff55a417e3f",
     "js/modules/shared/exact-arithmetic/index.js": "0ae72562d05abffd1dddf326e015f88f9e1822ddbe0ce1de818e271cef3f7338",
-    "js/rice-first/app.js": "68418f213ada609dbae4e1e0de61b39325f8ebe599319205b4f7e6474103a365",
+    "js/rice-first/app.js": "26d99747fd18d1bcf1070debcc9b0c75db24348687768dbba0b8f35d6ee4c1d9",
     "js/rice-first/calculation.js": "3be6cafb39752f6c1531387e516c1a63e38c60cc3502d68f74d4d36431e8efa3",
     "js/rice-first/store.js": "605055993a23eb10cc80734d6d67354c42c9a5682876928345813c2f660effcf",
     "js/rice-first/voice.js": "b48e5ade24228b61c9f9f855f70985ea7a2c052cbbf65b1e8aa4311e7d71f3c6"

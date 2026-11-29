@@ -187,8 +187,21 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 .column-headings span{background:var(--col);color:var(--ink);font-size:12px;font-weight:650;line-height:21px;border-radius:4px}
 .weigh-board .er-columns>div{container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-items:center;padding:0}
 .weigh-board .er-columns strong{width:max-content;font-size:clamp(24px,7.5vw,27px);line-height:1;font-weight:650;color:#172d21;letter-spacing:-.045em;white-space:nowrap}
-.entry-tools{height:auto;min-height:56px}.live-entry{margin-right:auto;display:grid;align-content:center}
-.entry-tools #cursor{font-size:12px;line-height:1.2}.live-entry output{font-size:clamp(30px,8vw,36px);font-weight:750;line-height:1;letter-spacing:.04em;color:var(--deep)}
+.entry-tools {position:relative;height:56px;min-height:56px}
+.entry-tools #cursor {font-size:12px;line-height:1.2}
+#live-entry {
+    position:absolute;
+    inset-inline:0;
+    text-align:center;
+    pointer-events:none;
+    font-size:clamp(34px,9vw,40px);
+    font-weight:750;
+    line-height:1;
+    letter-spacing:.04em;
+    color:var(--deep);
+}
+.entry-controls {display:flex;align-items:center;gap:3px}
+.entry-controls [data-act=record] {padding-inline:6px}
 
 .weigh-board .er-grid button{padding-inline:4px;container-type:inline-size}
 .weigh-board .er-grid button strong{font-size:clamp(23px,47cqw,26px)}

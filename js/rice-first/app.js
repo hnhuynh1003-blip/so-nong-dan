@@ -28,7 +28,7 @@ catch (e) {
         groupError = message(e);
     } }
 const btn = (act, label, cls = '', disabled = false, value = '', aria = '') => `<button type="button" data-act="${esc(act)}"${value ? ` data-value="${esc(value)}"` : ''}${cls ? ` class="${esc(cls)}"` : ''}${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
-const releaseVersion='2026.11.30.5';
+const releaseVersion='2026.11.30.6';
 let updateFrozen=false;
 let voiceLocal='unavailable', voiceSession=null;
 const voiceMs=(from,to)=>Number.isFinite(from)&&Number.isFinite(to)?Math.round(to-from)+' ms':'—';
@@ -235,10 +235,11 @@ function renderBoards(scroller, reveal=false) {
         const blocks=[];
         for(let n=start;n<=end;n++){
             const board=preview?.boards.find(x=>x.index===String(n));
-            blocks.push(`<section class="weigh-board"><header><h2>Bảng ${n}</h2></header><div class="column-headings" aria-hidden="true">${[1,2,3,4,5].map(i=>`<span>C${i}</span>`).join('')}</div><div class="er-grid">${boardPositions(n).map(pos=>{
+            const totalKg=esc(grossLabel(board));
+            blocks.push(`<section class="weigh-board"><header><h2>Bảng ${n}</h2><strong aria-hidden="true">${totalKg}</strong></header><div class="column-headings" aria-hidden="true">${[1,2,3,4,5].map(i=>`<span>C${i}</span>`).join('')}</div><div class="er-grid">${boardPositions(n).map(pos=>{
                 const raw=sheet.bag(pos)?.raw, on=pos===sheet.position;
                 return `<button data-act="slot" data-slot="${pos}" data-value="${pos}" aria-label="Bao ${pos}, ${raw?esc(rawWeightDisplay(raw)):'trống'}" aria-pressed="${on}" ${dis()?'disabled':''}><small>${pos}</small><strong>${raw?esc(boardWeight(raw)):'—'}</strong></button>`;
-            }).join('')}</div><div class="er-columns">${[1,2,3,4,5].map(i=>{const col=preview?.columns.find(x=>x.index===String((n-1)*5+i));const total=col?grossKilograms(col.grossGram):preview?'0.0':'—';return `<div role="group" aria-label="Tổng cột ${i}, ki-lô-gam"><strong>${esc(total)}</strong></div>`}).join('')}</div><footer class="board-total"><strong aria-label="Tổng bảng ${n}: ${esc(grossLabel(board))}">${esc(grossLabel(board))}</strong></footer></section>`);
+            }).join('')}</div><div class="er-columns">${[1,2,3,4,5].map(i=>{const col=preview?.columns.find(x=>x.index===String((n-1)*5+i));const total=col?grossKilograms(col.grossGram):preview?'0.0':'—';return `<div role="group" aria-label="Tổng cột ${i}, ki-lô-gam"><strong>${esc(total)}</strong></div>`}).join('')}</div><footer class="board-total"><strong aria-label="Tổng bảng ${n}: ${totalKg}">${totalKg}</strong></footer></section>`);
             if(n%3===0 || n===sheet.boards){
                 const pageIndex=Math.ceil(n/3);
                 const page=preview?.pages.find(p=>p.index===String(pageIndex));
@@ -310,7 +311,7 @@ function voiceDock() {
     </div></section>`;
 }
 function weigh() {
-    return `<div class="board-scroll" aria-label="Các bảng cân" tabindex="0"></div>${voiceSession?voiceDock():keyboardOpen?`<section class="entry-dock"><div class="entry-tools"><div class="live-entry"><small id="cursor">Bao ${sheet.position}</small><output id="live-entry" aria-label="Số đang nhập"></output></div>${sheet.bag(sheet.position)?btn('delete','Xóa bao','context-delete',dis()||!!buffer):''}${validRaw(buffer)?btn('record','Nhập','er-primary',dis()):''}${iconButton('hide-keys','hide','Ẩn bàn phím')}</div><div class="er-keypad">${[1,2,3,4,5,6,7,8,9].map(n=>btn('key',String(n),'digit',dis(),String(n))).join('')}${iconButton('voice','mic',voiceSupported()?'Nhập giọng nói':'Trình duyệt chưa hỗ trợ giọng nói',dis()||!!sheet.bag(sheet.position))}${btn('key','0','digit',dis(),'0')}${iconButton('key','erase','Xóa một số',dis(),'⌫')}</div></section>`:''}`;
+    return `<div class="board-scroll" aria-label="Các bảng cân" tabindex="0"></div>${voiceSession?voiceDock():keyboardOpen?`<section class="entry-dock"><div class="entry-tools"><small id="cursor">Bao ${sheet.position}</small><output id="live-entry" aria-label="Số đang nhập"></output><div class="entry-controls">${sheet.bag(sheet.position)?btn('delete','Xóa bao','context-delete',dis()||!!buffer):''}${validRaw(buffer)?btn('record','Nhập','er-primary',dis()):''}${iconButton('hide-keys','hide','Ẩn bàn phím')}</div></div><div class="er-keypad">${[1,2,3,4,5,6,7,8,9].map(n=>btn('key',String(n),'digit',dis(),String(n))).join('')}${iconButton('voice','mic',voiceSupported()?'Nhập giọng nói':'Trình duyệt chưa hỗ trợ giọng nói',dis()||!!sheet.bag(sheet.position))}${btn('key','0','digit',dis(),'0')}${iconButton('key','erase','Xóa một số',dis(),'⌫')}</div></section>`:''}`;
 }
 function field(name, label, value, max = 100, inputMode = 'text') { return `<label>${esc(label)}<input name="${esc(name)}" value="${esc(value)}" maxlength="${max}" inputmode="${inputMode}"></label>`; }
 function dialogContents() {

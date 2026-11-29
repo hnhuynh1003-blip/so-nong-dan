@@ -26,7 +26,11 @@ const {chromium, devices}=require('./.ci/node_modules/playwright-core'), assert=
  for(let n=2;n<=76;n++){
  const raw=String(435+n%18);
  for(const [i,d] of Array.from(raw).entries()){await act('key',d);if(i<2)assert.equal(await p.locator('.pending strong').innerText(),raw.slice(0,i+1).padEnd(3,'·'))}
- await count(n);if(n===25||n===75){await shot('after-bag-'+n);console.log('PASS visible next cell at boundary',n)}assert.equal(await p.evaluate(()=>tones),Math.floor(n/5));assert.ok(await p.evaluate(()=>{const r=document.querySelector('[aria-pressed=true]').getBoundingClientRect(),s=document.querySelector('.board-scroll').getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1}),'cell at '+n)
+ await count(n);if(n===2){
+  const board=p.locator('.weigh-board').first();
+  assert.equal(await board.locator('header strong').innerText(),'88.0 kg');
+  assert.equal(await board.locator('.board-total strong').innerText(),'88.0 kg');
+ }if(n===25||n===75){await shot('after-bag-'+n);console.log('PASS visible next cell at boundary',n)}assert.equal(await p.evaluate(()=>tones),Math.floor(n/5));assert.ok(await p.evaluate(()=>{const r=document.querySelector('[aria-pressed=true]').getBoundingClientRect(),s=document.querySelector('.board-scroll').getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1}),'cell at '+n)
  }
  console.log('PASS baseline update, 76 bags, pending digits, cell visibility and ACK audio');
  await act('hide-keys');await p.locator('.board-scroll').evaluate(el=>el.scrollTop=0);await act('slot','2');await digits('456');await act('confirm','edit');assert.match(await p.locator('[data-slot="2"]').getAttribute('aria-label'),/45.6/);await act('delete');await act('confirm','delete');await count(75);assert.equal(await p.locator('.entry-tools [data-act=undo]').count(),0);await act('slot','2');await digits('456');await count(76);
@@ -49,6 +53,13 @@ const {chromium, devices}=require('./.ci/node_modules/playwright-core'), assert=
  await act('modal','sheet-new');await shot('creation');await p.locator('[name=label]').fill('Ruộng bờ kênh');await tap('form button.er-primary');await count(0);await act('list');assert.equal(await p.locator('.sheet-card').count(),2);await shot('sheets');await act('farmers');await act('modal','farmer-new');await p.locator('[name=label]').fill('Nông hộ Đồng Xanh');await p.locator('[name=year]').fill('2026');await shot('farmer-form');await tap('form button.er-primary');assert.equal(await p.locator('.sheet-card').count(),0);await act('farmers');const card=p.locator('.group-card').first();const text=await card.innerText();assert.match(text,/Tiền đã tính/);assert.match(text,/Còn 1 phiếu chưa tính xong/);assert.match(text,/3,415.1 kg/);assert.doesNotMatch(text,/Đơn giá|Sau bì|1\/2 phiếu/);await shot('farmers');await act('farmer');assert.equal(await p.locator('.sheet-card').count(),2);
  for(const width of [320,360,390,412]){await p.setViewportSize({width,height:width===1280?720:844});await act('open-sheet');await count(77);
  assert.ok(await p.evaluate(()=>{const button=document.querySelector('[data-act=hide-keys]'), header=document.querySelector('.weigh-board header');return button.offsetWidth>=56 && button.offsetHeight>=52 && getComputedStyle(header).backgroundColor==='rgb(23, 73, 50)' && getComputedStyle(header).color==='rgb(255, 255, 255)' && header.offsetHeight>=36}));
+ assert.ok(await p.evaluate(()=>{
+   const rect=selector=>document.querySelector(selector).getBoundingClientRect();
+   const bar=rect('.entry-tools'), digits=rect('#live-entry');
+   const hide=rect('[data-act=hide-keys]'), cursor=rect('#cursor');
+   return bar.height===56 && Math.abs((digits.left+digits.right-bar.left-bar.right)/2)<1 &&
+     hide.right===bar.right && cursor.left===bar.left;
+ }));
  const ok=await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&Array.from(document.querySelectorAll('.er-keypad button,.icon-button,.er-grid button')).every(b=>b.offsetHeight>=44&&b.offsetWidth>=44));assert.ok(ok,'targets '+width);assert.ok(await p.evaluate(()=>[...document.querySelectorAll('.er-columns strong')].every(e=>e.scrollWidth<=e.clientWidth+1)),'column width '+width);assert.ok(await p.evaluate(()=>parseFloat(getComputedStyle(document.querySelector('.er-keypad .digit')).fontSize)>=32));await shot('workspace-'+width);await p.evaluate(()=>document.documentElement.style.fontSize='20px');assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await p.evaluate(()=>document.documentElement.style.fontSize='');await act('list')}
  await ctx.close();await launch(true);await p.goto(url);await act('open-sheet');await count(77);
  assert.equal(await p.evaluate(()=>innerWidth),1280);await shot('workspace-1280');await act('list');
