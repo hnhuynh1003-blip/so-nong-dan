@@ -85,7 +85,7 @@ jobs:
           run_suite() {
             name="$1"
             script="$2"
-            if node "$script" 2>&1 | tee "$RICE_EVIDENCE_DIR/$name.log"; then
+            if timeout --kill-after=10s 150s node "$script" 2>&1 | tee "$RICE_EVIDENCE_DIR/$name.log"; then
               printf 'PASS %s\n' "$name" | tee -a "$RICE_EVIDENCE_DIR/results.txt"
             else
               printf 'FAIL %s\n' "$name" | tee -a "$RICE_EVIDENCE_DIR/results.txt"
