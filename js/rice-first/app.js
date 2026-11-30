@@ -28,7 +28,7 @@ catch (e) {
         groupError = message(e);
     } }
 const btn = (act, label, cls = '', disabled = false, value = '', aria = '') => `<button type="button" data-act="${esc(act)}"${value ? ` data-value="${esc(value)}"` : ''}${cls ? ` class="${esc(cls)}"` : ''}${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
-const releaseVersion='2026.11.30.11';
+const releaseVersion='2026.11.30.12';
 let installPrompt=null;
 window.addEventListener('beforeinstallprompt',event=>{
     event.preventDefault();installPrompt=event;
@@ -36,6 +36,8 @@ window.addEventListener('beforeinstallprompt',event=>{
 });
 window.addEventListener('appinstalled',()=>{installPrompt=null;});
 let updateFrozen=false;
+let checkAppUpdate=async()=>{};
+let updateMessage='';
 let voiceLocal='unavailable', voiceSession=null;
 const voiceMs=(from,to)=>Number.isFinite(from)&&Number.isFinite(to)?Math.round(to-from)+' ms':'—';
 function voiceTiming(timing) {
@@ -403,10 +405,10 @@ function dialogContents() {
             break;
         case 'settings':
             title = 'Cài đặt';
-            body = '<p>Đang mở kho '+esc(scopeLabel(mode))+'</p><div class="data-actions">'+btn('install-pwa','Thêm vào màn hình chính')+(document.fullscreenEnabled?btn('fullscreen',document.fullscreenElement?'Thoát toàn màn hình':'Dùng toàn màn hình'):'')+btn('history','Lịch sử')+btn('backup','Sao lưu')+btn('pick-file','Khôi phục từ tệp')+btn('archives','Bản lưu trước khôi phục')+btn('modal','Quản lý dữ liệu','','','data-management')+
+            body = '<p>Đang mở kho '+esc(scopeLabel(mode))+'</p><div class="data-actions">'+btn('install-pwa','Thêm vào màn hình chính')+btn('check-update','Kiểm tra cập nhật')+(document.fullscreenEnabled?btn('fullscreen',document.fullscreenElement?'Thoát toàn màn hình':'Dùng toàn màn hình'):'')+btn('history','Lịch sử')+btn('backup','Sao lưu')+btn('pick-file','Khôi phục từ tệp')+btn('archives','Bản lưu trước khôi phục')+btn('modal','Quản lý dữ liệu','','','data-management')+
                 btn('sound',soundOn?'Âm báo hết cột · Bật':'Âm báo hết cột · Tắt')+(s&&!listOpen?btn('modal','Giá và trừ bì','',dis(),'terms'):'')+
                 btn('modal','Giá chọn nhanh','','','prices')+btn('switch',mode==='practice'?'Mở kho dữ liệu thật':'Mở kho thực hành','',busy,mode==='practice'?'ledger':'practice')+
-                `</div><small class="release-version">Phiên bản ${releaseVersion}</small>`+'<input type="file" id="backup-input" accept=".json,application/json" hidden>';
+                `</div><small class="release-version">Phiên bản ${releaseVersion}</small><small role="status">${esc(updateMessage)}</small>`+'<input type="file" id="backup-input" accept=".json,application/json" hidden>';
             break;
         case 'prices':
             title = 'Giá chọn nhanh';
@@ -860,6 +862,8 @@ async function action(a, v) { if (busy || updateFrozen || document.hidden)
         guard();
         await mutate('Thiết lập nhập', (l, s) => active(l, s).setAuto(!active(l, s).auto), false, false, false);
         break;
+    case 'check-update':
+        await checkAppUpdate();break;
     case 'fullscreen':
         try{
             if(document.fullscreenElement) await document.exitFullscreen();
@@ -1207,7 +1211,8 @@ async function init() { try {
     if ('serviceWorker' in navigator) {
         const workers=navigator.serviceWorker;
         let token='',registration,initialController=workers.controller;
-        const safe=()=>!!head && !busy && !buffer && !modal && !voiceSession;
+        const safe=()=>!!head && !busy && !buffer && !voiceSession &&
+            (!modal || ['settings','welcome','install','review','history','archives','group'].includes(modal));
         const offer=()=>{if(workers.controller && registration?.active && registration.waiting && registration.waiting!==registration.active && safe() && !updateFrozen)registration.waiting.postMessage({type:'offer-update'})};
         workers.addEventListener('message',event=>{
             const data=event.data;
@@ -1225,6 +1230,18 @@ async function init() { try {
         });
         workers.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
             registration=reg;offer();
+            checkAppUpdate=async()=>{
+                updateMessage='Đang kiểm tra bản mới…';
+                if(modal==='settings')render();
+                try{
+                    await reg.update();offer();
+                    updateMessage=reg.installing?'Đang tải bản mới…':reg.waiting?'Bản mới đang chờ áp dụng.':'Đã kiểm tra bản cập nhật.';
+                }catch{updateMessage='Chưa kiểm tra được. Hãy thử lại khi có mạng.';}
+                if(modal==='settings')render();
+            };
+            const check=()=>{if(navigator.onLine && document.visibilityState==='visible')void checkAppUpdate();};
+            window.addEventListener('online',check);
+            setInterval(check,60000);
             reg.addEventListener('updatefound',()=>{
                 const worker=reg.installing;
                 worker?.addEventListener('statechange',()=>{if(worker.state==='installed')offer()});
