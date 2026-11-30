@@ -1,4 +1,31 @@
-const constructor = () => window.SpeechRecognition ?? window.webkitSpeechRecognition;
+// The Android shell provides the same event shape as browser recognition.
+let androidSession;
+let androidSequence = 0;
+class AndroidRecognition {
+    start() {
+        this.id = ++androidSequence;
+        androidSession = this;
+        window.SndAndroid.startRecognition(this.id);
+    }
+    abort() {
+        if (androidSession === this) androidSession = null;
+        window.SndAndroid.abortRecognition(this.id);
+    }
+}
+if (window.SndAndroid) {
+    window.sndRecognitionEvent = (id, kind, data, final) => {
+        const session = androidSession;
+        if (session?.id !== id) return;
+        if (kind === 'ready') session.onaudiostart?.();
+        else if (kind === 'speechEnd') session.onspeechend?.();
+        else if (kind === 'error') session.onerror?.({error:data});
+        else if (kind === 'result') {
+            data.isFinal = final;
+            session.onresult?.({results:[data],resultIndex:0});
+        }
+    };
+}
+const constructor = () => window.SndAndroid ? AndroidRecognition : window.SpeechRecognition ?? window.webkitSpeechRecognition;
 const vietnamese = { langs: ['vi-VN'], processLocally: true, quality: 'dictation' };
 const digits = new Map(Object.entries({
     không:'0', một:'1', hai:'2', ba:'3', bốn:'4', năm:'5', sáu:'6', bảy:'7', tám:'8', chín:'9'

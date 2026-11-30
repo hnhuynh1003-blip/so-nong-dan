@@ -63,6 +63,13 @@ const speak = (page, transcripts) => page.evaluate(alts=>window.deliver(alts),tr
         await ctx.setOffline(true);
         await click(page,'voice');
         await page.waitForFunction(()=>window.mic?.processLocally && !!window.mic.onaudiostart);
+        await page.evaluate(()=>{window.incomplete=window.deliver;window.deliver([['bốn sáu',0.96]],false)});
+        assert.equal(await locator(page,'voice-edit').isEnabled(),true);
+        await click(page,'voice-edit');
+        await page.waitForFunction(()=>window.deliver!==window.incomplete);
+        await page.evaluate(()=>{window.invalid=window.deliver;window.deliver([['bốn sáu hai bảy',0.999]])});
+        await page.waitForFunction(()=>window.deliver!==window.invalid);
+        await waitCount(page,0);
         const first=[['bốn sáu hai',0.999],['462',0.995]];
         const height=await page.locator('.voice-dock').evaluate(el=>el.offsetHeight);
         await page.evaluate(()=>{window.firstDelivery=window.deliver;window.deliver([['462',0.999]],false)});

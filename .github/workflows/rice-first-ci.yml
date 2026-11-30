@@ -5,6 +5,8 @@ on:
     branches:
       - ci/rice-first-bootstrap
       - engineering/rice-mobile-v1
+    tags:
+      - rice-first-v1.0.0-rc.1
     paths:
       - '.github/workflows/rice-first-ci.yml'
       - 'evidence/mobile-remediation/**'
@@ -17,6 +19,7 @@ on:
       - 'package.json'
       - '.nojekyll'
       - 'js/**'
+      - 'android/rice-first/**'
 
 permissions:
   contents: read
@@ -95,7 +98,7 @@ jobs:
           run_suite integrity "$test_dir/.ci/verify-release.cjs"
           run_suite browser "$test_dir/browser-regression.cjs"
           run_suite update "$test_dir/update-regression.cjs"
-          if [[ "$GITHUB_REF_NAME" == "engineering/rice-mobile-v1" ]]; then
+          if [[ "$GITHUB_REF_NAME" != "ci/rice-first-bootstrap" ]]; then
             run_suite data "$test_dir/data-regression.cjs"
             run_suite voice "$test_dir/voice-regression.cjs"
           fi
@@ -122,3 +125,72 @@ jobs:
           retention-days: 3
           compression-level: 6
           if-no-files-found: warn
+
+  android:
+    name: Build full Rice First Android APK
+    needs: verify
+    if: github.ref_name == 'engineering/rice-mobile-v1' || github.ref == 'refs/tags/rice-first-v1.0.0-rc.1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and inspect bundled application
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/d8" ]]; then
+            manager="$(command -v sdkmanager || true)"
+            if [[ -z "$manager" ]]; then
+              archive="$RUNNER_TEMP/android-cli.zip"
+              curl -fsSL --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$archive"
+              echo "2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  $archive" | sha256sum -c -
+              unzip -q "$archive" -d "$RUNNER_TEMP/android-cli"
+              manager="$RUNNER_TEMP/android-cli/cmdline-tools/bin/sdkmanager"
+            fi
+            "$manager" --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0"
+          fi
+          bash android/rice-first/build.sh "$RUNNER_TEMP/rice-apk"
+      - name: Upload unsigned build for engineering evidence
+        if: github.ref_type == 'branch'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rice-first-android-unsigned
+          path: ${{ runner.temp }}/rice-apk/SoNongDan-unsigned.apk
+          if-no-files-found: error
+          retention-days: 3
+      - name: Sign release with pinned certificate
+        if: github.ref_type == 'tag'
+        env:
+          SND_KEYSTORE: ${{ secrets.RICE_ANDROID_KEYSTORE_BASE64 }}
+          SND_STORE_PASSWORD: ${{ secrets.RICE_ANDROID_KEYSTORE_PASSWORD }}
+          SND_KEY_PASSWORD: ${{ secrets.RICE_ANDROID_KEY_PASSWORD }}
+          SND_ALIAS: ${{ vars.RICE_ANDROID_KEY_ALIAS }}
+          SND_FINGERPRINT: ${{ vars.RICE_ANDROID_CERT_SHA256 }}
+        run: |
+          : "${SND_KEYSTORE:?Configure the release keystore secret}" "${SND_STORE_PASSWORD:?Configure the keystore password}"
+          : "${SND_KEY_PASSWORD:?Configure the key password}" "${SND_ALIAS:?Configure the key alias}" "${SND_FINGERPRINT:?Pin the certificate}"
+          umask 077
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$SND_KEYSTORE" | base64 --decode > "$key"
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          cd "$RUNNER_TEMP/rice-apk"
+          "$signer" sign --ks "$key" --ks-key-alias "$SND_ALIAS" \
+            --ks-pass env:SND_STORE_PASSWORD --key-pass env:SND_KEY_PASSWORD \
+            --out SoNongDan.apk SoNongDan-unsigned.apk
+          report="$("$signer" verify --verbose --print-certs SoNongDan.apk)"
+          printf '%s\n' "$report"
+          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$report")"
+          expected="$(printf '%s' "$SND_FINGERPRINT" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ && "$actual" == "$expected" ]]
+          sha256sum SoNongDan.apk >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish the signed APK as a prerelease
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/rice-apk/SoNongDan.apk" \
+            --verify-tag --prerelease --title 'Sổ Nông Dân v1.0.0-rc.1' \
+            --notes "Candidate $GITHUB_SHA. Chờ Owner nghiệm thu trên điện thoại Android thật."

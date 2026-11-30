@@ -28,7 +28,7 @@ catch (e) {
         groupError = message(e);
     } }
 const btn = (act, label, cls = '', disabled = false, value = '', aria = '') => `<button type="button" data-act="${esc(act)}"${value ? ` data-value="${esc(value)}"` : ''}${cls ? ` class="${esc(cls)}"` : ''}${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
-const releaseVersion='2026.11.30.6';
+const releaseVersion='2026.11.30.7';
 let updateFrozen=false;
 let voiceLocal='unavailable', voiceSession=null;
 const voiceMs=(from,to)=>Number.isFinite(from)&&Number.isFinite(to)?Math.round(to-from)+' ms':'—';
@@ -305,7 +305,7 @@ function voiceDock() {
         <output class="voice-weight" aria-label="Khối lượng nhận diện">${shown?esc(rawWeightDisplay(shown)):buffer?esc(buffer.padEnd(3,'·')):'—'}</output>
         ${btn('voice-confirm','Nhập','er-primary voice-submit',!canConfirm)}
         <div class="voice-actions voice-secondary">
-            <button type="button" data-act="voice-edit" title="Nghe lại" ${!(canConfirm || (v.ambiguous && !v.paused && !dis()))?'disabled':''}>${svg('mic')} Sửa</button>${btn('voice-stop','Dừng','',v.saving||(!v.stop&&!v.candidate))}
+            <button type="button" data-act="voice-edit" title="Nghe lại" ${(v.saving || v.installing || dis())?'disabled':''}>${svg('mic')} Sửa</button>${btn('voice-stop','Dừng','',v.saving||(!v.stop&&!v.candidate))}
             ${btn('voice-keyboard','Bàn phím','',v.saving)}
         </div>
     </div></section>`;
@@ -564,10 +564,17 @@ async function downloadBackup(archive, allowDraft=false) { if(!allowDraft)guard(
     const target = archive ?? head;
     const text = await store.export(target, !!archive);
     await store.inspect(text, mode);
+    const filename = `SND-${mode}-${target.version}-${new Date().toISOString().slice(0, 10)}.json`;
+    if (window.SndAndroid) {
+        window.SndAndroid.saveBackup(filename,text);
+        notice = 'Chọn nơi lưu bản sao lưu';
+        error = '';
+        return;
+    }
     const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `SND-${mode}-${target.version}-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = filename;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     notice = 'Đã tạo file kiểm tra được · cần chép sang nơi khác';
@@ -647,10 +654,8 @@ function listenForBag(source) {
                 const output=root.querySelector('.voice-transcript');
                 if(output){output.textContent=transcript||'—';output.title=transcript;}
                 session.interim=raw;
-                for(const action of ['voice-confirm','voice-edit']){
-                    const button=root.querySelector(`[data-act="${action}"]`);
-                    if(button)button.disabled=!raw || dis() || !!session.paused;
-                }
+                const button=root.querySelector('[data-act="voice-confirm"]');
+                if(button)button.disabled=!raw || dis() || !!session.paused;
                 const weight=root.querySelector('.voice-weight');
                 if(weight)weight.textContent=session.interim?rawWeightDisplay(session.interim):buffer?buffer.padEnd(3,'·'):'—';
             }},
@@ -659,8 +664,8 @@ function listenForBag(source) {
                 session.stop=null;
                 session.interim=null;
                 if(!foreground() || dis()) {pauseVoice('Mic tạm dừng. Bấm nghe lại để tiếp tục.');return;}
-                if(result?.ignored){
-                    session.status='Chưa nghe thấy số cân.';
+                if(result?.ignored || !result){
+                    session.status=result?.ignored?'Chưa nghe thấy số cân.':'Chưa nghe rõ ba chữ số. Bấm Sửa để nghe lại.';
                     if(!session.retriedChatter){
                         session.retriedChatter=true;
                         setTimeout(()=>{if(isCurrent() && !modal && foreground())listenForBag(source)},150);
@@ -673,7 +678,6 @@ function listenForBag(source) {
                     session.status='Nhiều cách hiểu. Bấm Sửa để nghe lại.';
                     render();return;
                 }
-                if(!result){session.status='Chưa nghe rõ ba chữ số. Bấm nghe lại.';render();return;}
                 session.candidate=result.raw;
                 session.status='Xác nhận số cân';
                 if(session.auto && !session.correcting && result.trusted) void saveVoiceBag(result.raw);
@@ -687,6 +691,10 @@ function listenForBag(source) {
                     voiceLocal='unavailable';
                     if(session.online && navigator.onLine){listenForBag('online');return;}
                     session.settings=true;
+                }
+                if(code==='no-speech' && !session.retriedChatter){
+                    session.retriedChatter=true;
+                    setTimeout(()=>{if(isCurrent() && !modal && foreground())listenForBag(source)},150);
                 }
                 session.reconnect=source==='online' && code==='network';
                 session.status=voiceErrors[code] ?? 'Mic gặp lỗi. Bấm nghe lại hoặc dùng bàn phím.';
@@ -858,8 +866,7 @@ async function action(a, v) { if (busy || updateFrozen || document.hidden)
     }
     case 'voice-edit': {
         const session=voiceSession;
-        if(!session || session.paused || session.saving || dis() ||
-            (!session.candidate && !session.interim && !session.ambiguous))break;
+        if(!session || session.saving || session.installing || dis())break;
         const stop=session.stop;
         session.capture=null;
         session.stop=null;
@@ -1138,7 +1145,7 @@ async function init() { try {
         voiceLocal=status;
         if(voiceSession && !voiceSession.source && !busy && !modal)render();
     });
-    if ('serviceWorker' in navigator) {
+    if (!window.SndAndroid && 'serviceWorker' in navigator) {
         const workers=navigator.serviceWorker;
         let token='',registration,initialController=workers.controller;
         const safe=()=>!!head && !busy && !buffer && !modal && !voiceSession;
