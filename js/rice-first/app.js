@@ -28,7 +28,7 @@ catch (e) {
         groupError = message(e);
     } }
 const btn = (act, label, cls = '', disabled = false, value = '', aria = '') => `<button type="button" data-act="${esc(act)}"${value ? ` data-value="${esc(value)}"` : ''}${cls ? ` class="${esc(cls)}"` : ''}${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
-const releaseVersion='2026.11.30.10';
+const releaseVersion='2026.11.30.11';
 let installPrompt=null;
 window.addEventListener('beforeinstallprompt',event=>{
     event.preventDefault();installPrompt=event;
@@ -403,7 +403,7 @@ function dialogContents() {
             break;
         case 'settings':
             title = 'Cài đặt';
-            body = '<div class="data-actions">'+btn('install-pwa','Thêm vào màn hình chính')+(document.fullscreenEnabled?btn('fullscreen',document.fullscreenElement?'Thoát toàn màn hình':'Dùng toàn màn hình'):'')+btn('history','Lịch sử')+btn('backup','Sao lưu')+btn('pick-file','Khôi phục từ tệp')+btn('archives','Bản lưu trước khôi phục')+btn('modal','Quản lý dữ liệu','','','data-management')+
+            body = '<p>Đang mở kho '+esc(scopeLabel(mode))+'</p><div class="data-actions">'+btn('install-pwa','Thêm vào màn hình chính')+(document.fullscreenEnabled?btn('fullscreen',document.fullscreenElement?'Thoát toàn màn hình':'Dùng toàn màn hình'):'')+btn('history','Lịch sử')+btn('backup','Sao lưu')+btn('pick-file','Khôi phục từ tệp')+btn('archives','Bản lưu trước khôi phục')+btn('modal','Quản lý dữ liệu','','','data-management')+
                 btn('sound',soundOn?'Âm báo hết cột · Bật':'Âm báo hết cột · Tắt')+(s&&!listOpen?btn('modal','Giá và trừ bì','',dis(),'terms'):'')+
                 btn('modal','Giá chọn nhanh','','','prices')+btn('switch',mode==='practice'?'Mở kho dữ liệu thật':'Mở kho thực hành','',busy,mode==='practice'?'ledger':'practice')+
                 `</div><small class="release-version">Phiên bản ${releaseVersion}</small>`+'<input type="file" id="backup-input" accept=".json,application/json" hidden>';
@@ -942,6 +942,7 @@ async function action(a, v) { if (busy || updateFrozen || document.hidden)
         render();break;
     }
     case 'switch':
+        guard();
         farmerId=null;listOpen=true;
         await changeMode(v);
         break;
