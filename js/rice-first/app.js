@@ -28,11 +28,11 @@ catch (e) {
         groupError = message(e);
     } }
 const btn = (act, label, cls = '', disabled = false, value = '', aria = '') => `<button type="button" data-act="${esc(act)}"${value ? ` data-value="${esc(value)}"` : ''}${cls ? ` class="${esc(cls)}"` : ''}${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
-const releaseVersion='2026.11.30.7';
+const releaseVersion='2026.11.30.8';
 let installPrompt=null;
 window.addEventListener('beforeinstallprompt',event=>{
     event.preventDefault();installPrompt=event;
-    if(head && modal==='settings' && !busy)render();
+    if(head && ['settings','welcome','install'].includes(modal) && !busy)render();
 });
 window.addEventListener('appinstalled',()=>{installPrompt=null;});
 let updateFrozen=false;
@@ -377,13 +377,21 @@ function dialogContents() {
                 <button class="danger-button er-wide" ${dis()?'disabled':''}>Xác nhận xóa</button></form>`;
             break;
         }
+        case 'welcome':
+            title='Mở Sổ Nông Dân dễ hơn';
+            body='<p>Cài lên màn hình chính để lần sau chỉ cần chạm vào biểu tượng Sổ Nông Dân.</p>'+
+                btn('install-pwa','Cài lên màn hình chính','er-primary er-wide')+
+                (document.fullscreenEnabled?btn('fullscreen','Dùng toàn màn hình','er-wide'):'')+
+                btn('close','Để sau','er-wide');
+            break;
         case 'install':
             title='Thêm vào màn hình chính';
-            body='<p>Trong Chrome, bấm ⋮ rồi chọn <strong>Thêm vào màn hình chính</strong> hoặc <strong>Cài đặt ứng dụng</strong>.</p>';
+            body=(installPrompt?btn('install-pwa','Cài lên màn hình chính','er-primary er-wide'):'<p>Trong Chrome, bấm ⋮ rồi chọn <strong>Thêm vào màn hình chính</strong> hoặc <strong>Cài đặt ứng dụng</strong>.</p>')+
+                (document.fullscreenEnabled?btn('fullscreen','Dùng toàn màn hình','er-wide'):'');
             break;
         case 'settings':
             title = 'Cài đặt';
-            body = '<div class="data-actions">'+btn('install-pwa','Thêm vào màn hình chính')+btn('history','Lịch sử')+btn('backup','Sao lưu')+btn('pick-file','Khôi phục từ tệp')+btn('archives','Bản lưu trước khôi phục')+btn('modal','Quản lý dữ liệu','','','data-management')+
+            body = '<div class="data-actions">'+btn('install-pwa','Thêm vào màn hình chính')+(document.fullscreenEnabled?btn('fullscreen',document.fullscreenElement?'Thoát toàn màn hình':'Dùng toàn màn hình'):'')+btn('history','Lịch sử')+btn('backup','Sao lưu')+btn('pick-file','Khôi phục từ tệp')+btn('archives','Bản lưu trước khôi phục')+btn('modal','Quản lý dữ liệu','','','data-management')+
                 btn('sound',soundOn?'Âm báo hết cột · Bật':'Âm báo hết cột · Tắt')+(s&&!listOpen?btn('modal','Giá và trừ bì','',dis(),'terms'):'')+
                 btn('modal','Giá chọn nhanh','','','prices')+btn('switch',mode==='practice'?'Mở kho dữ liệu thật':'Mở kho thực hành','',busy,mode==='practice'?'ledger':'practice')+
                 `</div><small class="release-version">Phiên bản ${releaseVersion}</small>`+'<input type="file" id="backup-input" accept=".json,application/json" hidden>';
@@ -839,10 +847,23 @@ async function action(a, v) { if (busy || updateFrozen || document.hidden)
         guard();
         await mutate('Thiết lập nhập', (l, s) => active(l, s).setAuto(!active(l, s).auto), false, false, false);
         break;
+    case 'fullscreen':
+        try{
+            if(document.fullscreenElement) await document.exitFullscreen();
+            else await document.documentElement.requestFullscreen();
+            modal='';render();
+        }catch{
+            error='Chrome chưa cho phép toàn màn hình. Bạn vẫn có thể cân bình thường.';
+            render();
+        }
+        break;
     case 'install-pwa':
         if(installPrompt){
             const prompt=installPrompt;installPrompt=null;
-            await prompt.prompt();await prompt.userChoice;
+            try{
+                await prompt.prompt();await prompt.userChoice;
+                modal='';render();
+            }catch{showModal('install');}
         }else showModal('install');
         break;
     case 'sound':
@@ -1141,6 +1162,12 @@ async function init() { try {
     }
     catch { }
     await changeMode(m);
+    if(/Android/i.test(navigator.userAgent) &&
+       !matchMedia('(display-mode: standalone)').matches &&
+       !matchMedia('(display-mode: fullscreen)').matches && !navigator.standalone &&
+       !buffer && !modal && !busy){
+        modal='welcome';render();
+    }
     setInterval(() => {
         if(!foreground())return;
         if(needsForegroundClaim && !busy){resumeWriter();return;}
