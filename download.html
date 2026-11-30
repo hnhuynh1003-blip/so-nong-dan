@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#205b40">
+  <title>Tải ứng dụng Sổ Nông Dân</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #1d3025; background: #f5f6ee; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 460px; margin: 0 auto; padding: 48px 20px max(32px, env(safe-area-inset-bottom)); }
+    h1 { font-size: 32px; line-height: 1.2; margin: 0 0 12px; }
+    p { font-size: 20px; line-height: 1.5; margin: 0 0 24px; }
+    .download { display: block; text-align: center; background: #205b40; color: white; padding: 22px 12px; border-radius: 8px; font-size: 25px; font-weight: 700; text-decoration: none; }
+    a:focus-visible, input:focus-visible { outline: 3px solid #1267c5; outline-offset: 4px; }
+    .version { margin-top: 12px; color: #53665a; font-size: 16px; text-align: center; }
+    #help { margin-top: 28px; border-top: 1px solid #cbd5c9; padding-top: 20px; }
+    #help p { font-size: 18px; margin-bottom: 16px; }
+    label { display: block; font-size: 18px; margin-bottom: 8px; }
+    input { width: 100%; min-height: 48px; font: inherit; padding: 10px; border: 1px solid #a9b8aa; border-radius: 4px; background: white; color: #1d3025; }
+    .direct { color: #174b35; font-size: 18px; display: inline-block; padding-block: 12px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Sổ Nông Dân</h1>
+    <p>Tải ứng dụng cân lúa cho điện thoại Android.</p>
+    <a id="download" class="download" href="https://github.com/hnhuynh1003-blip/so-nong-dan/releases/download/rice-first-v1.0.0-rc.1/SoNongDan.apk">Tải ứng dụng</a>
+    <p class="version">Phiên bản 1.0.0-rc.1</p>
+    <section id="help" hidden aria-live="polite">
+      <p><strong>Chưa tải được?</strong> Trong Zalo, bấm dấu <strong>⋯</strong> rồi chọn <strong>Mở bằng trình duyệt</strong> hoặc <strong>Mở bằng Chrome</strong>.</p>
+      <p>Nếu không có lựa chọn này, sao chép địa chỉ bên dưới và dán vào Chrome. Sau đó bấm <strong>Tải ứng dụng</strong>.</p>
+      <label for="address">Chạm để chọn địa chỉ</label>
+      <input id="address" type="text" readonly spellcheck="false" aria-label="Địa chỉ trang tải ứng dụng">
+      <a class="direct" href="https://github.com/hnhuynh1003-blip/so-nong-dan/releases/download/rice-first-v1.0.0-rc.1/SoNongDan.apk">Tải APK trực tiếp</a>
+    </section>
+    <noscript><p>Trong Zalo, chọn ⋯ → Mở bằng Chrome nếu chưa tải được.</p></noscript>
+  </main>
+  <script>
+    const button = document.getElementById('download');
+    const help = document.getElementById('help');
+    const address = document.getElementById('address');
+    const page = new URL(location.href);
+    page.search = '';
+    page.hash = '';
+    address.value = page.href;
+    address.addEventListener('click', () => { address.focus(); address.select(); });
+    const directUrl = button.href;
+    const android = /Android/i.test(navigator.userAgent);
+    const embedded = /Zalo|; wv\)|\bwv\b/i.test(navigator.userAgent);
+    const fallback = new URL(page);
+    fallback.hash = 'help';
+    if (android && embedded && location.hash !== '#help') {
+      const apk = new URL(button.href);
+      button.href = 'intent://' + apk.host + apk.pathname +
+        '#Intent;scheme=https;package=com.android.chrome;action=android.intent.action.VIEW;' +
+        'S.browser_fallback_url=' + encodeURIComponent(fallback.href) + ';end';
+    }
+    button.addEventListener('click', () => { help.hidden = false; });
+    function showFallback() {
+      if (location.hash === '#help') {
+        help.hidden = false;
+        button.href = directUrl;
+      }
+    }
+    window.addEventListener('hashchange', showFallback);
+    showFallback();
+  </script>
+</body>
+</html>
