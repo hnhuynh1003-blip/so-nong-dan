@@ -28,7 +28,13 @@ catch (e) {
         groupError = message(e);
     } }
 const btn = (act, label, cls = '', disabled = false, value = '', aria = '') => `<button type="button" data-act="${esc(act)}"${value ? ` data-value="${esc(value)}"` : ''}${cls ? ` class="${esc(cls)}"` : ''}${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
-const releaseVersion='2026.11.30.6';
+const releaseVersion='2026.11.30.7';
+let installPrompt=null;
+window.addEventListener('beforeinstallprompt',event=>{
+    event.preventDefault();installPrompt=event;
+    if(head && modal==='settings' && !busy)render();
+});
+window.addEventListener('appinstalled',()=>{installPrompt=null;});
 let updateFrozen=false;
 let voiceLocal='unavailable', voiceSession=null;
 const voiceMs=(from,to)=>Number.isFinite(from)&&Number.isFinite(to)?Math.round(to-from)+' ms':'—';
@@ -371,9 +377,13 @@ function dialogContents() {
                 <button class="danger-button er-wide" ${dis()?'disabled':''}>Xác nhận xóa</button></form>`;
             break;
         }
+        case 'install':
+            title='Thêm vào màn hình chính';
+            body='<p>Trong Chrome, bấm ⋮ rồi chọn <strong>Thêm vào màn hình chính</strong> hoặc <strong>Cài đặt ứng dụng</strong>.</p>';
+            break;
         case 'settings':
             title = 'Cài đặt';
-            body = '<div class="data-actions">'+btn('history','Lịch sử')+btn('backup','Sao lưu')+btn('pick-file','Khôi phục từ tệp')+btn('archives','Bản lưu trước khôi phục')+btn('modal','Quản lý dữ liệu','','','data-management')+
+            body = '<div class="data-actions">'+btn('install-pwa','Thêm vào màn hình chính')+btn('history','Lịch sử')+btn('backup','Sao lưu')+btn('pick-file','Khôi phục từ tệp')+btn('archives','Bản lưu trước khôi phục')+btn('modal','Quản lý dữ liệu','','','data-management')+
                 btn('sound',soundOn?'Âm báo hết cột · Bật':'Âm báo hết cột · Tắt')+(s&&!listOpen?btn('modal','Giá và trừ bì','',dis(),'terms'):'')+
                 btn('modal','Giá chọn nhanh','','','prices')+btn('switch',mode==='practice'?'Mở kho dữ liệu thật':'Mở kho thực hành','',busy,mode==='practice'?'ledger':'practice')+
                 `</div><small class="release-version">Phiên bản ${releaseVersion}</small>`+'<input type="file" id="backup-input" accept=".json,application/json" hidden>';
@@ -829,6 +839,12 @@ async function action(a, v) { if (busy || updateFrozen || document.hidden)
         guard();
         await mutate('Thiết lập nhập', (l, s) => active(l, s).setAuto(!active(l, s).auto), false, false, false);
         break;
+    case 'install-pwa':
+        if(installPrompt){
+            const prompt=installPrompt;installPrompt=null;
+            await prompt.prompt();await prompt.userChoice;
+        }else showModal('install');
+        break;
     case 'sound':
         soundOn = !soundOn; remember('sound',soundOn);
         if (soundOn)
@@ -1173,4 +1189,8 @@ catch (e) {
     root.innerHTML = `<div class="er-main"><h1>Sổ Nông Dân</h1><p class="er-error">Không mở được kho trên thiết bị: ${esc(message(e))}</p><p>Không nhập cân khi chưa mở được kho.</p><button id="retry">Thử lại</button></div>`;
     document.getElementById('retry').addEventListener('click', () => location.reload());
 } }
-void init();
+if (/Zalo|; wv\)|\bwv\b/i.test(navigator.userAgent)) {
+    location.replace(new URL('open.html#help',location.href).href);
+} else {
+    void init();
+}

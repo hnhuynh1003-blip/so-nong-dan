@@ -1,0 +1,52 @@
+﻿<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#205b40">
+  <title>Mở Sổ Nông Dân</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #1d3025; background: #f5f6ee; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 460px; margin: auto; padding: max(64px, env(safe-area-inset-top)) 20px max(32px, env(safe-area-inset-bottom)); text-align: center; }
+    img { width: 96px; height: 96px; border-radius: 20px; }
+    h1 { font-size: 32px; line-height: 1.2; margin: 20px 0 32px; }
+    .open { display: block; padding: 22px 12px; border-radius: 8px; background: #205b40; color: white; font-size: 26px; font-weight: 700; text-decoration: none; }
+    a:focus-visible { outline: 3px solid #1267c5; outline-offset: 4px; }
+    #help { margin-top: 28px; text-align: left; font-size: 20px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="./icon-192.png" alt="" width="96" height="96">
+    <h1>Sổ Nông Dân</h1>
+    <a id="open" class="open" href="./">Mở ứng dụng</a>
+    <p id="help" hidden role="status">Trong Zalo, bấm dấu <strong>⋯</strong> ở góc trên rồi chọn <strong>Mở bằng trình duyệt</strong> hoặc <strong>Mở bằng Chrome</strong>. Sau đó bấm <strong>Mở ứng dụng</strong>.</p>
+    <noscript><p>Trong Zalo, bấm ⋯ rồi chọn Mở bằng Chrome.</p></noscript>
+  </main>
+  <script>
+    const button = document.getElementById('open');
+    const help = document.getElementById('help');
+    const embedded = /Zalo|; wv\)|\bwv\b/i.test(navigator.userAgent);
+    const android = /Android/i.test(navigator.userAgent);
+    const target = new URL('./', location.href);
+    const fallback = new URL('open.html#help', target);
+    if (embedded) {
+      // Even when Intent is blocked, this page never enters the weighing app.
+      button.href = android
+        ? 'intent://' + target.host + target.pathname +
+          '#Intent;scheme=' + target.protocol.slice(0, -1) +
+          ';package=com.android.chrome;action=android.intent.action.VIEW;' +
+          'S.browser_fallback_url=' + encodeURIComponent(fallback.href) + ';end'
+        : fallback.href;
+      button.addEventListener('click', () => { help.hidden = false; });
+    }
+    function showHelp() {
+      if (location.hash === '#help') help.hidden = false;
+    }
+    window.addEventListener('hashchange', showHelp);
+    showHelp();
+  </script>
+</body>
+</html>
