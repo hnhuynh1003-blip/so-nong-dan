@@ -354,3 +354,8 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
     .board-scroll {--board-height:364px;--bag-grid:232px}
     .weigh-board {grid-template-rows:var(--board-heading) var(--column-heading) var(--bag-grid) minmax(0,1fr) 32px}
 }
+
+.sheet-list-item .sheet-edit-button{position:absolute;top:8px;right:8px;display:flex;align-items:center;gap:4px;min-height:44px;padding:6px 8px;background:#edf2e9;color:var(--deep);border:1px solid var(--rule);font-weight:650;font-size:15px}
+.sheet-list-item .sheet-card .summary-title{padding-right:78px}
+.edit-form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.edit-delete-area{border-top:1px solid var(--rule);margin-top:24px;padding-top:12px}

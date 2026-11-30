@@ -127,7 +127,8 @@ function validate(s, engine = true) {
             fail('BAD_GROUP');
         let count = 0;
         for (const sh of g.sheets) {
-            exactKeys(sh, ['content', 'label', 'position', 'boards', 'auto', 'history']);
+            if (sh.weighingDate!==undefined && (typeof sh.weighingDate!=='string' || (sh.weighingDate!=='' && (!/^\d{4}-\d{2}-\d{2}$/.test(sh.weighingDate) || !Number.isFinite(Date.parse(sh.weighingDate)) || new Date(sh.weighingDate).toISOString().slice(0,10)!==sh.weighingDate)))) fail('BAD_DATE');
+            exactKeys(sh, [...(sh.weighingDate!==undefined?['weighingDate']:[]),'content', 'label', 'position', 'boards', 'auto', 'history']);
             const c = sh.content;
             exactKeys(c, ['ownerId', 'groupId', 'sheetId', 'revisionId', 'batchId', 'slots', 'terms']);
             if (c.ownerId !== OWNER || c.groupId !== g.groupId || !label(sh.label) || !ident(c.revisionId) || !Array.isArray(c.slots) || c.slots.length > LIMIT.slots)

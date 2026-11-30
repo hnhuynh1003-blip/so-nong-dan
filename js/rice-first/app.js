@@ -28,7 +28,7 @@ catch (e) {
         groupError = message(e);
     } }
 const btn = (act, label, cls = '', disabled = false, value = '', aria = '') => `<button type="button" data-act="${esc(act)}"${value ? ` data-value="${esc(value)}"` : ''}${cls ? ` class="${esc(cls)}"` : ''}${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
-const releaseVersion='2026.11.30.9';
+const releaseVersion='2026.11.30.10';
 let installPrompt=null;
 window.addEventListener('beforeinstallprompt',event=>{
     event.preventDefault();installPrompt=event;
@@ -119,6 +119,7 @@ function loadDates() {
 const dateFor=id=>createdOn.has(id)?shortDate.format(new Date(createdOn.get(id))):'';
 
 const glyphs = {
+    pencil:"M4 16 16 4l4 4L8 20H4z M13 7l4 4",
     back:'M14 5l-7 7 7 7', forward:'m9 6 6 6-6 6', down:'m6 9 6 6 6-6',
     hide:'M3 5h18v11H3z M7 9h1m3 0h1m3 0h1 M8 19l4 3 4-3',
     erase:'m9 5-7 7 7 7h12V5z M11 9l6 6m0-6-6 6',
@@ -202,8 +203,8 @@ function renderList() {
     if(farmer){
         const cards=farmer.sheets.map(sh=>{
             let p;try{p=sheetPreview(sh.content())}catch{}
-            const card=summaryCard('open-sheet',sh.sheetId,sh.label,dateFor(sh.sheetId),p?.count??countRecords([sh]).bags,p?.physicalNetGram??null,priceLabel(sh.terms.priceText),p?.amountVnd??null,null,p?.grossGram,p?.tareGram);
-            return `<div class="sheet-list-item">${card}${iconButton('sheet-menu','more','Tùy chọn phiếu '+sh.label,dis(),sh.sheetId)}</div>`;
+            const card=summaryCard('open-sheet',sh.sheetId,sh.label,sh.weighingDate?sh.weighingDate.split('-').reverse().join('/'):sh.weighingDate===''?'':dateFor(sh.sheetId),p?.count??countRecords([sh]).bags,p?.physicalNetGram??null,priceLabel(sh.terms.priceText),p?.amountVnd??null,null,p?.grossGram,p?.tareGram);
+            return `<div class="sheet-list-item">${card}${`<button type="button" data-act="sheet-menu" data-value="${esc(sh.sheetId)}" class="sheet-edit-button" aria-label="Sửa phiếu ${esc(sh.label)}" ${dis()?'disabled':''}>${svg('pencil')} Sửa</button>`}</div>`;
         });
         let totals;try{totals=groupPreview(groupSnapshot(farmer))}catch{}
         return `<div class="list-heading"><h2>Phiếu cân</h2>${btn('modal','＋ Tạo phiếu','er-primary',dis(),'sheet-new')}</div>
@@ -353,6 +354,17 @@ function dialogContents() {
             title = selected.label;
             body = groupRows();
             break;
+        case 'sheet-edit': {
+            const target=ledger.group(destruction.farmerId).sheets.find(sh=>sh.sheetId===destruction.id);
+            title='Sửa phiếu cân';
+            const created=createdOn.get(target.sheetId);
+            const date=target.weighingDate??(created?new Date(new Date(created).getTime()-new Date(created).getTimezoneOffset()*60000).toISOString().slice(0,10):'');
+            body='<form data-form="sheet-edit">'+field('label','Tên phiếu',formDraft.label??target.label)+
+                '<label>Ngày cân<input name="weighingDate" type="date" value="'+esc(formDraft.weighingDate??date)+'"></label>'+
+                termsForm(target.terms)+'<div class="edit-form-actions">'+btn('close','Hủy')+'<button class="er-primary">Lưu thay đổi</button></div></form>'+
+                '<div class="edit-delete-area">'+btn('request-delete','Xóa phiếu','danger-button er-wide',dis())+'</div>';
+            break;
+        }
         case 'record-menu':
             title = destruction.label;
             body = '<div class="data-actions">'+(destruction.kind==='farmer'
@@ -768,7 +780,7 @@ async function action(a, v) { if (busy || updateFrozen || document.hidden)
         if (!target || dis()) return;
         destruction={kind:a==='farmer-menu'?'farmer':'sheet', id:v, farmerId:farmer.groupId,
             label:target.label, counts:countRecords(a==='farmer-menu'?farmer.sheets:[target])};
-        modal='record-menu';render();break;
+        modal=a==='sheet-menu'?'sheet-edit':'record-menu';formDraft={};render();break;
     }
     case 'request-delete':
         guard();
@@ -1045,6 +1057,16 @@ root.addEventListener('submit', e => { const f = e.target; if (!f.dataset.form |
         s.groupId=id;s.sheetId=null;s.route='sheets';s.lastCreation=null;
     });
     if(ok){farmerId=id;if(create)loadDates();render()}
+} else if (f.dataset.form==='sheet-edit') {
+    if(!destruction || destruction.kind!=='sheet')return;
+    const target={...destruction},terms=readTerms(d);
+    const ok=await mutate('Sửa thông tin phiếu',(l,s)=>{
+        const sh=l.group(target.farmerId).sheets.find(sh=>sh.sheetId===target.id);
+        if(!sh)throw Error('Không tìm thấy phiếu');
+        sh.updateDetails(d.label,d.weighingDate);
+        applyTerms(sh,terms);s.lastCreation=null;
+    });
+    if(ok){remember('terms-'+mode,terms);if(terms.priceText)remember('recent-price',terms.priceText);destruction=null;}
 } else if (['terms','sheet-new'].includes(f.dataset.form)) {
     const t=readTerms(d), creating=f.dataset.form==='sheet-new';
     const ok=await mutate(creating?'Tạo phiếu':'Giá và trừ bì',(l,s)=>{

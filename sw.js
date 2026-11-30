@@ -1,20 +1,20 @@
-const BUILD='2026.11.30.9';
+const BUILD='2026.11.30.10';
 const CACHE='snd-rice-build-'+BUILD;
 const FILES={
     "index.html": "e083dafa9035320c82a4e6f477621ca8219ff927930141b897b90c75090d1a33",
-    "style.css": "4d392f321199a22d993daf4fc116bfb6260db66e9873faf073ab758fceee33f3",
+    "style.css": "77589ab26ef612c8f0fc230919a9f19090a57eb7ae3c3c77f98e82496cff4077",
     "manifest.webmanifest": "6ec933ea8f00981b0ca95b1221720d3423e7223f253e65190d71943300653a82",
     "icon.svg": "7387aa120df283cd8be859f2f94507c6e42bc11ba3e528bc2c85d8f6635ca90c",
     "icon-192.png": "19113f3002318d2ae90cbf5e551a40b9689fd111eaa515fa6887a4e02c449a5e",
     "icon-512.png": "f5c0ef1a6977f7ee9e366704d63ead1e599dc7de0d45165d78d6d507961ea6d9",
     "js/early-release/ports.js": "8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881",
     "js/early-release/preview.js": "fe9404f722cc1e796be900529ca9f2293b0a7b372db02fe3f08b98a4b3c714e0",
-    "js/early-release/working.js": "e08f5ec5c47f4621fbb81be20463c23bcfff8c5e6af7dc109efc2fbfea6a627b",
+    "js/early-release/working.js": "bc9116027efa8d1d26a0b425ef1adecf063f4a5f789b478b841f60720382200e",
     "js/modules/rice/calculation/index.js": "86bd594d1aec8893637f195a8ccb2d9d37ca5d71d4933c61c6423ff55a417e3f",
     "js/modules/shared/exact-arithmetic/index.js": "0ae72562d05abffd1dddf326e015f88f9e1822ddbe0ce1de818e271cef3f7338",
-    "js/rice-first/app.js": "8d8f41b45180590fdf2fe4666a3825b3e2645eb5eafeb5f363f54ed3ad47b518",
+    "js/rice-first/app.js": "ca367d71f2f407d0e24544f4aaa469a19f7e4cabc48b2650cf11c7cb933ce2cd",
     "js/rice-first/calculation.js": "3be6cafb39752f6c1531387e516c1a63e38c60cc3502d68f74d4d36431e8efa3",
-    "js/rice-first/store.js": "605055993a23eb10cc80734d6d67354c42c9a5682876928345813c2f660effcf",
+    "js/rice-first/store.js": "0dd9ac0fd8c6620fd294ae3196e8cce45e21391f23cc39d4976d9ade6c120575",
     "js/rice-first/voice.js": "b48e5ade24228b61c9f9f855f70985ea7a2c052cbbf65b1e8aa4311e7d71f3c6"
 };
 const base=new URL('./',self.location.href);

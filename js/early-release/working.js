@@ -28,6 +28,7 @@ export class IdSource {
 export class WorkingSheet {
     groupId;
     label;
+    weighingDate;
     ids;
     permitSlot;
     ownerId = OWNER;
@@ -44,6 +45,7 @@ export class WorkingSheet {
     constructor(groupId, label, ids, permitSlot = () => true, restore) {
         this.groupId = groupId;
         this.label = label;
+        this.weighingDate = restore?.weighingDate;
         this.ids = ids;
         this.permitSlot = permitSlot;
         this.sheetId = restore?.content.sheetId ?? ids.next('sheet');
@@ -68,7 +70,16 @@ export class WorkingSheet {
     get terms() { return this.#terms; }
     bag(position) { return this.#slots.get(position); }
     content() { return Object.freeze({ ownerId: this.ownerId, groupId: this.groupId, sheetId: this.sheetId, revisionId: this.#revisionId, batchId: this.batchId, slots: Object.freeze(Array.from(this.#slots, ([position, bag]) => Object.freeze({ position: String(position), bag }))), terms: this.#terms }); }
-    snapshot() { return { content: this.content(), label: this.label, position: this.#position, boards: this.#boards, auto: this.#auto, history: JSON.parse(JSON.stringify(this.#history)) }; }
+    snapshot() { return { content: this.content(), label: this.label, ...(this.weighingDate!==undefined?{weighingDate:this.weighingDate}:{}), position: this.#position, boards: this.#boards, auto: this.#auto, history: JSON.parse(JSON.stringify(this.#history)) }; }
+    updateDetails(label, date) {
+        this.guard();
+        if (!label.trim() || label.length > 100) fail('INVALID_LABEL');
+        if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+            !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0,10)!==date))
+            fail('Ngày cân không hợp lệ');
+        this.label=label.trim();
+        this.weighingDate=date;
+    }
     /** Buffer is explicitly volatile; used only to stage a transaction, never in a persisted snapshot. */
     setVolatileBuffer(value) { if (!/^[0-9]{0,3}$/.test(value))
         fail('INVALID_RAW'); this.#buffer = value; }
