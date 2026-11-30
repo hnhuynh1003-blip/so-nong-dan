@@ -15,7 +15,7 @@ const FILES={
     "js/rice-first/app.js": "d202ebc8e535326ca985707387a25af865914f11e4e1c24aacd125d249f56d25",
     "js/rice-first/calculation.js": "3be6cafb39752f6c1531387e516c1a63e38c60cc3502d68f74d4d36431e8efa3",
     "js/rice-first/store.js": "605055993a23eb10cc80734d6d67354c42c9a5682876928345813c2f660effcf",
-    "js/rice-first/voice.js": "ad27121149aa015e6d80fe691a8b4c954770bad7f703a72c7f941bedb5073b07"
+    "js/rice-first/voice.js": "11ec6a2faecf6b3db6dc3f710e8bfb0adba61759e992c1ba52d1f78ba2ebd093"
 };
 const base=new URL('./',self.location.href);
 const url=path=>new URL(path,base).href;

@@ -12,7 +12,7 @@ class AndroidRecognition {
         window.SndAndroid.abortRecognition(this.id);
     }
 }
-if (window.SndAndroid) {
+if (globalThis.window?.SndAndroid) {
     window.sndRecognitionEvent = (id, kind, data, final) => {
         const session = androidSession;
         if (session?.id !== id) return;
