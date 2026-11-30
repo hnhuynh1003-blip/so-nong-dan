@@ -114,13 +114,14 @@ const speak = (page, transcripts) => page.evaluate(alts=>window.deliver(alts),tr
         await page.locator('#voice-auto').check();
         await click(page,'voice-settings');
         await page.evaluate(()=>{
+            window.invalid=window.deliver;
             const result = text => Object.assign([{transcript:text,confidence:.999}],{isFinal:true});
             window.mic.onresult({results:[result('bốn sáu'),result('hai')],resultIndex:1});
         });
         assert.equal(await locator(page,'voice-confirm').isEnabled(),false);
+        await page.waitForFunction(()=>window.deliver!==window.invalid);
+        await page.evaluate(()=>window.deliver([['tiếng máy đang chạy',0.9]]));
         await click(page,'voice-retry');
-        await page.evaluate(()=>{window.quiet=window.deliver;window.deliver([['tiếng máy đang chạy',0.9]])});
-        await page.waitForFunction(()=>window.deliver!==window.quiet);
         await waitCount(page,2);
         await speak(page,[['462',0.999],['463',0.99]]);
         assert.match(await page.locator('.voice-status').innerText(),/Nhiều cách hiểu/);
@@ -135,10 +136,11 @@ const speak = (page, transcripts) => page.evaluate(alts=>window.deliver(alts),tr
         await waitCount(page,2);
         await click(page,'voice-confirm');
         await waitCount(page,3);
+        await page.evaluate(()=>window.invalid=window.deliver);
         await speak(page,[['bốn sáu',0.999],['462',0.998]]);
         assert.equal(await locator(page,'voice-confirm').isEnabled(),false);
         assert.equal(await page.locator('.voice-transcript').innerText(),'bốn sáu');
-        await click(page,'voice-retry');
+        await page.waitForFunction(()=>window.deliver!==window.invalid);
         await speak(page,[['tiếng máy rồi cân bốn sáu hai nhé',0.999],['462',0.995]]);
         await waitCount(page,3);
         assert.equal(await locator(page,'voice-confirm').isEnabled(),true);
