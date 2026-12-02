@@ -3,8 +3,8 @@ import { WorkingLedger, IdSource, OWNER, LIMIT, validRaw } from '../early-releas
 import { sheetPreview, errorCode } from '../early-release/preview.js';
 const DB = 'snd-rice-first-v1';
 const LEASE = 45000;
-const MAX_BACKUP = 32 * 1024 * 1024;
-const MAX_EVENTS = 100000;
+export const MAX_BACKUP = 128 * 1024 * 1024;
+export const MAX_EVENTS = 100000;
 export function uuid() {
     if (crypto.randomUUID) return crypto.randomUUID();
     const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -39,6 +39,13 @@ async function digest(x) { const a = new TextEncoder().encode(canon(x)); const h
 const obj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 function diff(a, b, path = [], out = []) { if (a === b)
     return out; if (Array.isArray(a) && Array.isArray(b)) {
+    // Undo retains the last 100 entries. Store a one-entry shift as two existing patch operations.
+    if (path[path.length - 1] === 'history' && a.length === LIMIT.undo && b.length === a.length &&
+        a.slice(1).every((entry, i) => canon(entry) === canon(b[i]))) {
+        out.push({ path: [...path, 0], op: 'delete' });
+        out.push({ path: [...path, b.length - 1], op: 'set', value: b[b.length - 1] });
+        return out;
+    }
     for (let i = 0; i < Math.min(a.length, b.length); i++)
         diff(a[i], b[i], [...path, i], out);
     for (let i = a.length - 1; i >= b.length; i--)
@@ -58,7 +65,7 @@ else if (obj(a) && obj(b)) {
 }
 else
     out.push({ path, op: 'set', value: b }); return out; }
-function applyPatch(state, patch) { let root = jsonClone(state); for (const p of patch) {
+function applyPatch(state, patch) { let root = state; for (const p of patch) {
     if (!p || !Array.isArray(p.path) || p.path.length > 25 || !['set', 'delete'].includes(p.op))
         fail('BAD_PATCH');
     exactKeys(p, p.op === 'set' ? ['path', 'op', 'value'] : ['path', 'op']);
@@ -318,8 +325,7 @@ export class LocalStore {
             fail('BAD_HISTORY');
         seen.add(e.mutationId);
         state = applyPatch(state, e.patch);
-        validate(state, false);
-    } validate(p.state); if (canon(state) !== canon(p.state))
+    } validate(state, false); validate(p.state); if (canon(state) !== canon(p.state))
         fail('HISTORY_MISMATCH'); return b; }
     async reset(expected) {
         const generation = uuid();

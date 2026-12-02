@@ -378,3 +378,6 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
 .sheet-list-item .sheet-card .card-icon,
 .sheet-list-item .sheet-card .card-icon svg{color:var(--sheet-accent)}
 .sheet-list-item .sheet-edit-button:active{background:var(--sheet-header)}
+
+.storage-warning{position:fixed;z-index:4;top:0;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);padding:5px 10px;background:#fff2d4;color:#593b0d;border:1px solid #b99049;border-radius:0 0 7px 7px;font-size:13px;pointer-events:none}
+#storage-details p{margin:0 0 10px}

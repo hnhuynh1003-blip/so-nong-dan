@@ -1,16 +1,56 @@
 /** Dependency-free practice renderer of the recovered ER-03 interaction and Field Ledger CSS. */
-import { layout, boardPositions, validRaw } from '../early-release/working.js';
+import { LIMIT, layout, boardPositions, validRaw } from '../early-release/working.js';
 import { groupSnapshot, applyTerms, errorCode, mass as exactMass, money, integerText } from '../early-release/preview.js';
 import { riceSheetPreview as sheetPreview, riceGroupPreview as groupPreview } from './calculation.js';
 import { convertMass } from '../modules/shared/exact-arithmetic/index.js';
-import { LocalStore, newIds, jsonClone, materialize } from './store.js';
+import { LocalStore, newIds, jsonClone, materialize, MAX_BACKUP, MAX_EVENTS } from './store.js';
 import { voiceSupported, localVoiceStatus, installLocalVoice, listen, armSound, savedSound } from './voice.js';
 const root = document.getElementById('app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const icon = '<svg class="leaf" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 26C5 10 15 5 27 5c0 13-5 21-18 21M4 30 20 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const errMap = { EXCESS_TARE: 'Bì vượt tổng gộp. Kiểm tra lại trừ bì.', INVALID_RAW: 'Nhập đúng 3 số, khác 000.', INVALID_TARE_KG: 'Kg bì phải lớn hơn 0, tối đa 3 số lẻ.', INVALID_POSITIVE_INTEGER: 'Nhập số nguyên dương, tối đa 12 chữ số.', BUFFER_PENDING: 'Ghi hoặc xóa số đang nhập trước.', STALE_WRITER_OR_VERSION: 'Phiên nhập đã thay đổi. Mở lại để kiểm tra, không nhập trùng.', OUTCOME_UNKNOWN_REOPEN: 'Chưa xác định kết quả ghi. Mở lại và đối chiếu bao trước khi nhập tiếp.', INVALID_GROUP: 'Nhập tên nhóm và năm gồm 4 chữ số.', INVALID_LABEL: 'Nhập tên phiếu.', RESOURCE_LIMIT: 'Đã đạt giới hạn kỹ thuật. Không tự chia phiếu.', UNDO_CREATE_BLOCKED: 'Chỉ hoàn tác tạo nhóm/phiếu còn trống.', VOICE_OFFLINE_UNAVAILABLE: 'Thiết bị chưa hỗ trợ nhận dạng tiếng Việt tại chỗ.' };
-const message = (e) => errMap[errorCode(e)] ?? (e instanceof Error ? errMap[e.message] ?? e.message : String(e));
+const message = (e) => e?.name === 'QuotaExceededError'
+    ? 'Bộ nhớ trình duyệt không đủ. Thao tác chưa được xác nhận. Kiểm tra và sao lưu dữ liệu đã ghi.'
+    : e?.message === 'BACKUP_SIZE_LIMIT'
+    ? 'Tệp sao lưu vượt giới hạn 128 MiB.'
+    : e?.message === 'HISTORY_LIMIT_EXPORT_FIRST'
+    ? 'Kho đã đạt giới hạn lịch sử. Hãy sao lưu trước khi tiếp tục sử dụng kho khác.'
+    : errMap[errorCode(e)] ?? (e instanceof Error ? errMap[e.message] ?? e.message : String(e));
 let store, head, ledger, mode = 'practice', writable = false, busy = false, buffer = '', error = '', notice = '', modal = '', formDraft = {}, preview = null, groupResult = null, calcError = '', groupError = '', offlineReady = false, history = [], selectedHistory = null, backup = null, backupFile = '', soundOn = true, archives = [];
+let storageStatus = {}, storageRequest = '';
+const storageUnits = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
+const mib = bytes => storageUnits.format(bytes / (1024 * 1024)) + ' MiB';
+function storageWarning() {
+    const { usage, quota } = storageStatus;
+    const remaining = quota - usage;
+    if (quota > 0 && (usage / quota >= 0.9 || remaining < 32 * 1024 * 1024))
+        return 'Bộ nhớ trình duyệt sắp đầy. Hãy sao lưu dữ liệu.';
+    if (head?.version >= MAX_EVENTS * 0.9)
+        return 'Kho sắp đạt giới hạn lịch sử. Hãy sao lưu dữ liệu.';
+    return '';
+}
+function storageDetails() {
+    const { usage, quota, usageDetails, persistent } = storageStatus;
+    return '<p>Dung lượng trình duyệt báo cho địa chỉ web này: '+(Number.isFinite(usage)?mib(usage):'—')+
+        ' / '+(Number.isFinite(quota)?mib(quota):'—')+'</p>'+
+        (Number.isFinite(usageDetails?.indexedDB)?'<p>IndexedDB: '+mib(usageDetails.indexedDB)+'</p>':'')+
+        '<p>Lưu trữ lâu dài: '+(persistent===true?'Đã cấp':persistent===false?'Chưa cấp':'Chưa xác định')+'</p>'+
+        '<p>Giới hạn mỗi kho: '+storageUnits.format(LIMIT.slots)+' vị trí có bản ghi, tối đa '+storageUnits.format(LIMIT.sheets)+' phiếu mỗi nông dân. Lịch sử: '+storageUnits.format(head?.version??0)+' / '+storageUnits.format(MAX_EVENTS)+' thay đổi.</p>'+
+        (storageWarning()?'<p class="er-warning">'+esc(storageWarning())+'</p>':'');
+}
+function showStorageStatus() {
+    const details=root.querySelector('#storage-details');
+    if(details)details.innerHTML=storageDetails();
+    const warning=root.querySelector('#storage-warning');
+    if(warning){warning.textContent=storageWarning();warning.hidden=!warning.textContent;}
+}
+async function refreshStorageStatus() {
+    const storage=navigator.storage;
+    const [estimate,persisted]=await Promise.allSettled([storage?.estimate?.(),storage?.persisted?.()]);
+    if(estimate.status==='fulfilled')Object.assign(storageStatus,estimate.value);
+    if(persisted.status==='fulfilled')storageStatus.persistent=persisted.value;
+    showStorageStatus();
+}
 let selected, sheet, destruction;
 const scopeLabel = scope => scope === 'practice' ? 'dữ liệu thực hành' : 'dữ liệu thật';
 const state = () => head.state;
@@ -28,7 +68,7 @@ catch (e) {
         groupError = message(e);
     } }
 const btn = (act, label, cls = '', disabled = false, value = '', aria = '') => `<button type="button" data-act="${esc(act)}"${value ? ` data-value="${esc(value)}"` : ''}${cls ? ` class="${esc(cls)}"` : ''}${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
-const releaseVersion='2026.12.02.1';
+const releaseVersion='2026.12.02.2';
 let installPrompt=null;
 window.addEventListener('beforeinstallprompt',event=>{
     event.preventDefault();installPrompt=event;
@@ -417,9 +457,15 @@ function dialogContents() {
             body=(installPrompt?btn('install-pwa','Cài lên màn hình chính','er-primary er-wide'):'<p>Trong Chrome, bấm ⋮ rồi chọn <strong>Thêm vào màn hình chính</strong> hoặc <strong>Cài đặt ứng dụng</strong>.</p>')+
                 (document.fullscreenEnabled?btn('fullscreen','Dùng toàn màn hình','er-wide'):'');
             break;
+        case 'storage':
+            title = 'Dung lượng và lưu trữ';
+            body = '<div id="storage-details">'+storageDetails()+'</div>'+
+                btn('persist-storage','Yêu cầu lưu trữ lâu dài','er-wide',storageStatus.persistent===true)+
+                '<p role="status">'+esc(storageRequest)+'</p>';
+            break;
         case 'settings':
             title = 'Cài đặt';
-            body = '<p>Đang mở kho '+esc(scopeLabel(mode))+'</p><div class="data-actions">'+btn('install-pwa','Thêm vào màn hình chính')+btn('check-update','Kiểm tra cập nhật')+(document.fullscreenEnabled?btn('fullscreen',document.fullscreenElement?'Thoát toàn màn hình':'Dùng toàn màn hình'):'')+btn('history','Lịch sử')+btn('backup','Sao lưu')+btn('pick-file','Khôi phục từ tệp')+btn('archives','Bản lưu trước khôi phục')+btn('modal','Quản lý dữ liệu','','','data-management')+
+            body = '<p>Đang mở kho '+esc(scopeLabel(mode))+'</p><div class="data-actions">'+btn('install-pwa','Thêm vào màn hình chính')+btn('check-update','Kiểm tra cập nhật')+btn('modal','Dung lượng và lưu trữ','','','storage')+(document.fullscreenEnabled?btn('fullscreen',document.fullscreenElement?'Thoát toàn màn hình':'Dùng toàn màn hình'):'')+btn('history','Lịch sử')+btn('backup','Sao lưu')+btn('pick-file','Khôi phục từ tệp')+btn('archives','Bản lưu trước khôi phục')+btn('modal','Quản lý dữ liệu','','','data-management')+
                 btn('sound',soundOn?'Âm báo hết cột · Bật':'Âm báo hết cột · Tắt')+(s&&!listOpen?btn('modal','Giá và trừ bì','',dis(),'terms'):'')+
                 btn('modal','Giá chọn nhanh','','','prices')+btn('switch',mode==='practice'?'Mở kho dữ liệu thật':'Mở kho thực hành','',busy,mode==='practice'?'ledger':'practice')+
                 `</div><small class="release-version">Phiên bản ${releaseVersion}</small><small role="status">${esc(updateMessage)}</small>`+'<input type="file" id="backup-input" accept=".json,application/json" hidden>';
@@ -468,7 +514,8 @@ function render() {
     const previous = old?.dataset.act && old?.dataset.value ? { act: old.dataset.act, value: old.dataset.value } : null;
     const w = !listOpen && !!sheet && state().route==='weigh';
     const brand = `<span class="er-brand">${icon} Sổ Nông Dân</span>`;
-    root.innerHTML = `<div class="ledger-shell er-app ${w?'er-weigh':currentFarmer()?'sheet-list':''}" aria-busy="${busy}"><main class="er-main"> ${w?weighHeader():`<header class="er-header">${currentFarmer()?iconButton('farmers','back','Danh sách nông dân',busy):''}<h1>${currentFarmer()?esc(currentFarmer().label):brand}</h1>${currentFarmer()?iconButton('farmer-menu','more','Tùy chọn nông dân',dis()):''}${iconButton('modal','settings','Cài đặt',busy,'settings')}</header>`}${error&&!modal?`<p class="er-error" role="alert">${esc(error)}</p>`:''}${w?weigh():renderList()}</main></div>${dialogContents()}`;
+    root.innerHTML = `<div class="ledger-shell er-app ${w?'er-weigh':currentFarmer()?'sheet-list':''}" aria-busy="${busy}"><main class="er-main"> ${w?weighHeader():`<header class="er-header">${currentFarmer()?iconButton('farmers','back','Danh sách nông dân',busy):''}<h1>${currentFarmer()?esc(currentFarmer().label):brand}</h1>${currentFarmer()?iconButton('farmer-menu','more','Tùy chọn nông dân',dis()):''}${iconButton('modal','settings','Cài đặt',busy,'settings')}</header>`}${error&&!modal?`<p class="er-error" role="alert">${esc(error)}</p>`:''}${w?weigh():renderList()}</main><p id="storage-warning" class="storage-warning" role="status" hidden></p></div>${dialogContents()}`;
+    showStorageStatus();
     if(w){
         const scroller=root.querySelector('.board-scroll');
         renderBoards(scroller,focusCell&&!busy);
@@ -509,6 +556,7 @@ catch (e) {
     return false;
 } busy = true; render(); try {
     head = await fenced(()=>store.commit(head, next, kind));
+    if(head.version % 25 === 0) void refreshStorageStatus();
     if (clear)
         buffer = '';
     if (close)
@@ -522,6 +570,7 @@ catch (e) {
 }
 catch (e) {
     error = 'Chưa xác nhận ghi · ' + message(e);
+    void refreshStorageStatus();
     writable = false;
     return false;
 }
@@ -818,6 +867,7 @@ async function action(a, v) { if (busy || updateFrozen || document.hidden)
     case 'hide-keys': keyboardOpen=false; render(); break;
     case 'open-sheet': {boardScroll=0;const g=ledger.groups.find(g=>g.sheets.some(sh=>sh.sheetId===v)); listOpen=false; keyboardOpen=true; focusCell=true; await mutate('Mở phiếu',(_,s)=>{s.groupId=g.groupId;s.sheetId=v;s.route='weigh'});break;}
     case 'modal':
+        if(v==='storage') void refreshStorageStatus();
         if(voiceSession)pauseVoice('Mic tạm dừng. Bấm nghe lại để tiếp tục.');
         showModal(v);
         break;
@@ -875,6 +925,16 @@ async function action(a, v) { if (busy || updateFrozen || document.hidden)
     case 'auto':
         guard();
         await mutate('Thiết lập nhập', (l, s) => active(l, s).setAuto(!active(l, s).auto), false, false, false);
+        break;
+    case 'persist-storage':
+        try {
+            const granted = await navigator.storage?.persist?.();
+            storageRequest = granted===true ? 'Trình duyệt đã cấp quyền lưu trữ lâu dài.' :
+                granted===false ? 'Trình duyệt chưa cấp quyền lưu trữ lâu dài. Hãy giữ bản sao lưu.' :
+                'Trình duyệt này chưa hỗ trợ yêu cầu lưu trữ lâu dài.';
+        } catch { storageRequest='Chưa yêu cầu được quyền lưu trữ lâu dài.'; }
+        await refreshStorageStatus();
+        if(modal==='storage')render();
         break;
     case 'check-update':
         await checkAppUpdate();break;
@@ -1113,8 +1173,8 @@ root.addEventListener('change', e => { const el = e.target; if(el.id==='voice-cl
 } if (el.id === 'sheet-select')
     void selectSheet(el.value).catch(e => { error = message(e); render(); }); if (el.id === 'backup-input' && el.files?.[0]) {
     const f = el.files[0];
-    void (async () => { if (f.size > 32 * 1024 * 1024)
-        throw Error('File quá lớn'); busy = true; render(); try {
+    void (async () => { if (f.size > MAX_BACKUP)
+        throw Error('BACKUP_SIZE_LIMIT'); busy = true; render(); try {
         backup = await store.inspect(await f.text(), mode);
         backupFile = f.name;
         modal = 'restore';
@@ -1203,6 +1263,8 @@ async function init() { try {
     }
     catch { }
     await changeMode(m);
+    void refreshStorageStatus();
+    window.addEventListener('focus',()=>void refreshStorageStatus());
     if(/Android/i.test(navigator.userAgent) &&
        !matchMedia('(display-mode: standalone)').matches &&
        !matchMedia('(display-mode: fullscreen)').matches && !navigator.standalone &&
