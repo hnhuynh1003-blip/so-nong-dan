@@ -28,7 +28,7 @@ catch (e) {
         groupError = message(e);
     } }
 const btn = (act, label, cls = '', disabled = false, value = '', aria = '') => `<button type="button" data-act="${esc(act)}"${value ? ` data-value="${esc(value)}"` : ''}${cls ? ` class="${esc(cls)}"` : ''}${disabled ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}>${esc(label)}</button>`;
-const releaseVersion='2026.11.30.12';
+const releaseVersion='2026.12.02.1';
 let installPrompt=null;
 window.addEventListener('beforeinstallprompt',event=>{
     event.preventDefault();installPrompt=event;
@@ -200,13 +200,27 @@ function farmerSummary(farmer, result) {
         ${incomplete ? `<p>${partial ? '* Tạm tính từ phiếu đủ dữ liệu.' : 'Chưa đủ dữ liệu bì hoặc giá để tính.'}</p>` : ''}
     </section>`;
 }
+const sheetColors = ['leaf', 'rice', 'blue', 'clay', 'lilac'];
+function sheetCardColors(farmer) {
+    const key = 'sheet-colors-' + farmer.groupId;
+    const assigned = preference(key, {});
+    let next = Object.keys(assigned).length;
+    const previousCount = next;
+    for (const sheet of farmer.sheets) {
+        if (!Object.hasOwn(assigned, sheet.sheetId))
+            assigned[sheet.sheetId] = sheetColors[next++ % sheetColors.length];
+    }
+    if (next !== previousCount) remember(key, assigned);
+    return assigned;
+}
 function renderList() {
     const farmer=currentFarmer();
     if(farmer){
+        const colors=sheetCardColors(farmer);
         const cards=farmer.sheets.map(sh=>{
             let p;try{p=sheetPreview(sh.content())}catch{}
             const card=summaryCard('open-sheet',sh.sheetId,sh.label,sh.weighingDate?sh.weighingDate.split('-').reverse().join('/'):sh.weighingDate===''?'':dateFor(sh.sheetId),p?.count??countRecords([sh]).bags,p?.physicalNetGram??null,priceLabel(sh.terms.priceText),p?.amountVnd??null,null,p?.grossGram,p?.tareGram);
-            return `<div class="sheet-list-item">${card}${`<button type="button" data-act="sheet-menu" data-value="${esc(sh.sheetId)}" class="sheet-edit-button" aria-label="Sửa phiếu ${esc(sh.label)}" ${dis()?'disabled':''}>${svg('pencil')} Sửa</button>`}</div>`;
+            return `<div class="sheet-list-item" data-sheet-color="${esc(colors[sh.sheetId])}">${card}${`<button type="button" data-act="sheet-menu" data-value="${esc(sh.sheetId)}" class="sheet-edit-button" aria-label="Sửa phiếu ${esc(sh.label)}" ${dis()?'disabled':''}>${svg('pencil')} Sửa</button>`}</div>`;
         });
         let totals;try{totals=groupPreview(groupSnapshot(farmer))}catch{}
         return `<div class="list-heading"><h2>Phiếu cân</h2>${btn('modal','＋ Tạo phiếu','er-primary',dis(),'sheet-new')}</div>

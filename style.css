@@ -355,7 +355,26 @@ button{touch-action:manipulation}.er-main>.er-header{margin-bottom:8px}@media(ma
     .weigh-board {grid-template-rows:var(--board-heading) var(--column-heading) var(--bag-grid) minmax(0,1fr) 32px}
 }
 
-.sheet-list-item .sheet-edit-button{position:absolute;top:8px;right:8px;display:flex;align-items:center;gap:4px;min-height:44px;padding:6px 8px;background:#edf2e9;color:var(--deep);border:1px solid var(--rule);font-weight:650;font-size:15px}
+.sheet-list-item .sheet-edit-button{position:absolute;top:8px;right:8px;display:flex;align-items:center;gap:4px;min-height:44px;padding:6px 8px;background:var(--sheet-paper);color:var(--sheet-accent);border:1px solid var(--sheet-edge);font-weight:650;font-size:15px}
 .sheet-list-item .sheet-card .summary-title{padding-right:78px}
 .edit-form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
 .edit-delete-area{border-top:1px solid var(--rule);margin-top:24px;padding-top:12px}
+
+/* Field Ledger sheet colors follow the sheet identity, not its position. */
+.sheet-list-item[data-sheet-color="leaf"]{--sheet-header:#dbe8d5;--sheet-paper:#f6faf2;--sheet-edge:#a5ba9a;--sheet-accent:#284e34}
+.sheet-list-item[data-sheet-color="rice"]{--sheet-header:#efe5c4;--sheet-paper:#fffbef;--sheet-edge:#c5b47d;--sheet-accent:#5c4616}
+.sheet-list-item[data-sheet-color="blue"]{--sheet-header:#d9e7ee;--sheet-paper:#f3f8fb;--sheet-edge:#9bb7c6;--sheet-accent:#244d63}
+.sheet-list-item[data-sheet-color="clay"]{--sheet-header:#eddfd2;--sheet-paper:#fdf7f1;--sheet-edge:#c3a489;--sheet-accent:#613d27}
+.sheet-list-item[data-sheet-color="lilac"]{--sheet-header:#e6dff0;--sheet-paper:#faf6fc;--sheet-edge:#b4a3c5;--sheet-accent:#523b66}
+.sheet-list-item .sheet-card{
+    background:var(--sheet-paper);
+    box-shadow:inset 0 0 0 1px var(--sheet-edge),0 2px 7px #182d211a;
+}
+.sheet-list-item .sheet-card .summary-title{
+    background:var(--sheet-header);
+    box-shadow:inset 0 0 0 1px var(--sheet-edge);
+    border-radius:14px 14px 0 0;
+}
+.sheet-list-item .sheet-card .card-icon,
+.sheet-list-item .sheet-card .card-icon svg{color:var(--sheet-accent)}
+.sheet-list-item .sheet-edit-button:active{background:var(--sheet-header)}
